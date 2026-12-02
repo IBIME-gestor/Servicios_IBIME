@@ -24,9 +24,17 @@ service cloud.firestore {
     // de administradores — ver AuthContext). Solo el admin puede cambiar
     // permisos o desactivar a alguien después de esa primera vez.
     match /usuarios/{uid} {
-      allow read: if estaAutenticado() && (request.auth.uid == uid || esAdmin());
+      allow read: if estaAutenticado() && (request.auth.uid == uid || tengoPermiso('admin.usuarios'));
       allow create: if estaAutenticado() && request.auth.uid == uid;
-      allow update, delete: if esAdmin();
+      // admin.usuarios puede editar permisos/plantel/activo de OTRAS personas,
+      // pero nunca otorgar ni tocar el permiso "admin" ni editarse a sí mismo.
+      allow update: if esAdmin()
+        || (tengoPermiso('admin.usuarios')
+            && request.auth.uid != uid
+            && !('admin' in resource.data.get('permisos', []))
+            && !('admin' in request.resource.data.get('permisos', []))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permisos', 'plantel', 'activo']));
+      allow delete: if esAdmin();
     }
 
     // Alumnos: cualquiera con sesión puede leer (para el directorio de solo
@@ -41,7 +49,7 @@ service cloud.firestore {
     // Caja (caja.ver) puede marcar cargado/pagado y el método de pago.
     match /consumos/{consumoId} {
       allow read: if estaAutenticado();
-      allow create: if tengoPermiso('cafeteria.registrar') || tengoPermiso('cafeteria.carga_masiva') || tengoPermiso('caja.carga_masiva') || tengoPermiso('admin.carga_retroactiva');
+      allow create: if tengoPermiso('cafeteria.registrar') || tengoPermiso('admin.cargas_masivas') || tengoPermiso('cafeteria.carga_masiva') || tengoPermiso('caja.carga_masiva') || tengoPermiso('admin.carga_retroactiva');
       allow update: if esAdmin() || (tengoPermiso('caja.ver') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cargado','cargadoPor','fechaCargado','pagado','pagadoPor','fechaPagado','metodoPago','datosPago']) && (!request.resource.data.pagado || request.resource.data.cargado));
       allow delete: if esAdmin();
     }
@@ -58,12 +66,13 @@ service cloud.firestore {
         || tengoPermiso('admin.cargas_masivas')
         || tengoPermiso('admin.carga_retroactiva')
         || tengoPermiso('admin.notificaciones');
-      allow create: if tengoPermiso('estancia.registrar') || tengoPermiso('estancia.carga_masiva') || tengoPermiso('caja.carga_masiva') || tengoPermiso('admin.carga_retroactiva');
-      allow update: if tengoPermiso('estancia.registrar') || tengoPermiso('estancia.carga_masiva') || tengoPermiso('caja.carga_masiva') || tengoPermiso('admin.carga_retroactiva')
+      allow create: if tengoPermiso('estancia.registrar') || tengoPermiso('admin.cargas_masivas') || tengoPermiso('estancia.carga_masiva') || tengoPermiso('caja.carga_masiva') || tengoPermiso('admin.carga_retroactiva');
+      allow update: if tengoPermiso('estancia.registrar') || tengoPermiso('admin.cargas_masivas') || tengoPermiso('estancia.carga_masiva') || tengoPermiso('caja.carga_masiva') || tengoPermiso('admin.carga_retroactiva')
         || (tengoPermiso('caja.ver') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cargado','cargadoPor','fechaCargado','pagado','pagadoPor','fechaPagado','metodoPago','datosPago']))
         || (tengoPermiso('estancia.dashboard') && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'cargado','pagado','pendiente','pagadoPor','fechaPagado','pagoGrupoId',
-          'metodoPago','tarjeta','tarjetaTipo','ajusteAcuerdo','costoOriginal','costo'
+          'metodoPago','tarjeta','tarjetaTipo','ajusteAcuerdo','costoOriginal','costo',
+          'ticketEnviadoEn','saldoNotificadoEn'
         ]))
         // El corte solo puede marcar la estancia como incluida en un corte.
         || (tengoPermiso('estancia.corte') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['corteId','corteEn']));
@@ -97,7 +106,7 @@ service cloud.firestore {
       allow read: if estaAutenticado();
       allow create: if tengoPermiso('caja.asignar_plan_comedor') || tengoPermiso('admin.planes_comedor');
       allow update: if tengoPermiso('caja.asignar_plan_comedor') || tengoPermiso('admin.planes_comedor')
-        || (tengoPermiso('caja.ver') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cargado','cargadoPor','fechaCargado','pagado','pagadoPor','fechaPagado']));
+        || (tengoPermiso('caja.ver') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cargado','cargadoPor','fechaCargado','pagado','pagadoPor','fechaPagado','metodoPago','datosPago']));
       allow delete: if esAdmin() || tengoPermiso('caja.asignar_plan_comedor');
     }
 
@@ -111,7 +120,11 @@ service cloud.firestore {
 
     match /config/{docId} {
       allow read: if estaAutenticado();
-      allow write: if ((docId == 'notificaciones' || docId == 'notificaciones_auto') && tengoPermiso('admin.notificaciones')) || (docId == 'catalogo_alumnos' && tengoPermiso('admin.importar')) || tengoPermiso('admin.config_estancia') || tengoPermiso('admin.config_comedor') || (docId == 'calendario' && tengoPermiso('admin.calendario_comedor'));
+      allow write: if ((docId == 'notificaciones' || docId == 'notificaciones_auto') && tengoPermiso('admin.notificaciones'))
+        || (docId == 'catalogo_alumnos' && tengoPermiso('admin.importar'))
+        || (docId == 'estancia' && tengoPermiso('admin.config_estancia'))
+        || (docId == 'comedor' && tengoPermiso('admin.config_comedor'))
+        || (docId == 'calendario' && tengoPermiso('admin.calendario_comedor'));
     }
 
     // Registro semanal de cobro por alumno (casillas de "capturado" y
