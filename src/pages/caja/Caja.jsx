@@ -193,7 +193,7 @@ export default function Caja() {
         listarPlanesComedor(),
         obtenerCalendario(),
         cargarPlanesRango(inicio, fin),
-        listarCortesEstancia(100),
+        tienePermiso(user, 'estancia.corte') ? listarCortesEstancia(100).catch(() => []) : Promise.resolve([]),
       ])
       setPlanesTodos(planesPeriodo)
       setAlumnos(filtrarPorPlantel(a, user))
