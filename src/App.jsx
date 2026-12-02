@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 
 import { useAuth } from './contexts/AuthContext'
-import { tienePermiso } from './lib/permisos'
+import { rutaInicial, PERMISOS_ADMIN_SECCIONES } from './lib/permisos'
 
 import Layout from './components/Layout'
 import RutaPrivada from './components/RutaPrivada'
@@ -17,24 +17,7 @@ import AdminDashboard from './pages/admin/AdminDashboard'
 
 function InicioSegunPermisos() {
   const { user } = useAuth()
-
-  if (tienePermiso(user, 'caja.ver')) {
-    return <Navigate to="/caja" replace />
-  }
-
-  if (tienePermiso(user, 'cafeteria.ver')) {
-    return <Navigate to="/cafeteria" replace />
-  }
-
-  if (tienePermiso(user, 'estancia.ver') || tienePermiso(user, 'estancia.dashboard')) {
-    return <Navigate to="/estancia" replace />
-  }
-
-  if (tienePermiso(user, 'admin.cargas_masivas')) {
-    return <Navigate to="/admin" replace />
-  }
-
-  return <Navigate to="/alumnos" replace />
+  return <Navigate to={rutaInicial(user)} replace />
 }
 
 export default function App() {
@@ -109,19 +92,7 @@ export default function App() {
         path="/admin"
         element={
           <RutaPrivada
-            permisoRequerido={[
-              'admin.usuarios',
-              'admin.importar',
-              'admin.config_estancia',
-              'admin.config_comedor',
-              'admin.pagos',
-              'admin.cargas_masivas',
-              'admin.carga_retroactiva',
-              'admin.notificaciones',
-              'admin.planes_comedor',
-              'admin.calendario_comedor',
-              'admin.log',
-            ]}
+            permisoRequerido={PERMISOS_ADMIN_SECCIONES}
           >
             <Layout>
               <AdminDashboard />
