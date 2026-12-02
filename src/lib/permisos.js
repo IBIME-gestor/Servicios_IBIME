@@ -1,4 +1,5 @@
 // src/lib/permisos.js
+import { ADMIN_SECCIONES } from './adminSecciones'
 
 export const PERMISO_ADMIN = 'admin'
 
@@ -156,4 +157,21 @@ export function tienePermiso(user, clave) {
   if (!clave) return false
 
   return permisos.includes(PERMISO_ADMIN) || permisos.includes(clave)
+}
+
+/** Todos los permisos que dan acceso a alguna sección de Administración. */
+export const PERMISOS_ADMIN_SECCIONES = ADMIN_SECCIONES.map((s) => s.permiso)
+
+/**
+ * Primera pantalla a la que el usuario SÍ tiene acceso. Se usa para el inicio
+ * y para redirigir cuando entra a una ruta sin permiso (evita el ciclo
+ * /alumnos -> /alumnos cuando no tiene "alumnos.ver").
+ */
+export function rutaInicial(user) {
+  if (tienePermiso(user, 'caja.ver')) return '/caja'
+  if (tienePermiso(user, 'cafeteria.ver')) return '/cafeteria'
+  if (tienePermiso(user, 'estancia.ver') || tienePermiso(user, 'estancia.dashboard')) return '/estancia'
+  if (tienePermiso(user, 'alumnos.ver')) return '/alumnos'
+  if (PERMISOS_ADMIN_SECCIONES.some((p) => tienePermiso(user, p))) return '/admin'
+  return '/sin-permisos'
 }
