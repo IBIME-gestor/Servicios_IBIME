@@ -111,6 +111,7 @@ function EditorPermisos({ usuario, planteles, esUnoMismo, onCerrar, onGuardado }
   }
 
   async function guardar() {
+    if (!esAdmin && !plantel && !window.confirm('Este usuario no tiene plantel asignado y no podrá ver ningún alumno. ¿Guardar de todos modos?')) return
     setGuardando(true)
     try {
       await actualizarPermisosUsuario(usuario.id, permisos, plantel)
