@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useTheme } from '../contexts/ThemeContext'
-import { PERMISO_ADMIN, tienePermiso } from '../lib/permisos'
+import { PERMISO_ADMIN, PERMISOS_ADMIN_SECCIONES, tienePermiso } from '../lib/permisos'
 import { PLANTEL_TODOS } from '../lib/alumnos'
 import { ADMIN_SECCIONES } from '../lib/adminSecciones'
 import RelojCDMX from './RelojCDMX'
@@ -12,7 +12,7 @@ const NAV_ITEMS = [
   { to: '/caja', label: 'Caja', icon: '▣', permiso: 'caja.ver' },
   { to: '/cafeteria', label: 'Cafetería', icon: '🍽', permiso: 'cafeteria.ver' },
   { to: '/estancia', label: 'Estancia', icon: '◷', permisos: ['estancia.ver', 'estancia.dashboard'] },
-  { to: '/admin', label: 'Administración', icon: '⚙', permiso: 'admin.usuarios' },
+  { to: '/admin', label: 'Administración', icon: '⚙', permisos: PERMISOS_ADMIN_SECCIONES },
 ]
 
 const SERVICIOS = [
