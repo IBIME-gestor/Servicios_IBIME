@@ -59,7 +59,7 @@ service cloud.firestore {
             && resource.data.get('pagado', false) != true
             && resource.data.get('cargado', false) != true
             && resource.data.get('pendiente', false) != true
-            && existsAfter(/databases/$(database)/documents/eliminaciones/$('consumos_' + consumoId + '_' + string(resource.data.capturadoEn.seconds())));
+            && existsAfter(/databases/$(database)/documents/eliminaciones/$('consumos_' + consumoId + '_' + string(resource.data.capturadoEn.seconds()))));
     }
 
     // Estancias: captura normal, carga masiva o carga administrativa pueden crear/actualizar.
@@ -92,7 +92,7 @@ service cloud.firestore {
             && resource.data.get('pagado', false) != true
             && resource.data.get('cargado', false) != true
             && resource.data.get('pendiente', false) != true
-            && existsAfter(/databases/$(database)/documents/eliminaciones/$('estancias_' + estanciaId + '_' + string(resource.data.capturadoEn.seconds())));
+            && existsAfter(/databases/$(database)/documents/eliminaciones/$('estancias_' + estanciaId + '_' + string(resource.data.capturadoEn.seconds()))));
     }
 
     // Cortes de estancia (efectivo / Cometa entregados). Quien tenga el permiso
