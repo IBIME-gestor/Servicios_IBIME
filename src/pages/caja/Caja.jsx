@@ -29,7 +29,7 @@ import { listarPlanesComedor } from '../../lib/planesComedor'
 import { db } from '../../firebase'
 import { formatoFecha, formatoHora } from '../../lib/fechas'
 import { obtenerCalendario, contarDiasHabiles, esDiaHabil, rangoMes, fechaISO } from '../../lib/calendario'
-import { tienePermiso } from '../../lib/permisos'
+import { tienePermiso, PERMISO_ADMIN } from '../../lib/permisos'
 import { registrarLog } from '../../lib/log'
 import CargaMasivaServicios from '../../components/CargaMasivaServicios'
 
@@ -342,6 +342,7 @@ export default function Caja() {
   }
 
   async function aplicarDescuentoInasistencia(plan, descuento, faltantes) {
+    if (!user?.permisos?.includes(PERMISO_ADMIN)) return // los descuentos por inasistencia son solo del administrador
     if (!plan?.id || descuento <= 0) return
     const ok = window.confirm(`Se aplicará un descuento de ${dinero(descuento)} a la mensualidad de ${plan.tipo === 'desayuno' ? 'desayuno' : 'comida'} por ${faltantes.length} día(s) sin consumo registrado.\n\nEste ajuste quedará guardado en la mensualidad y deberá aclararse con el tutor. ¿Continuar?`)
     if (!ok) return
@@ -599,7 +600,7 @@ export default function Caja() {
               {tienePermiso(user, 'caja.asignar_plan_comedor') && <button className="btn btn-outline btn-small" onClick={() => setMostrarMensualidad(v => !v)}>+ {mostrarMensualidad ? 'Cerrar' : 'Registrar'}</button>}
             </div>
 
-            {[...planesDesayuno, ...planesComida].map(plan => <PlanMensual key={plan.id} plan={plan} consumos={consumosMesPlan} vacaciones={calendario.vacaciones || []} incidencia={incidenciasMensualidad(plan)} cambiarEstado={cambiarEstadoMensualidad} aplicarDescuento={aplicarDescuentoInasistencia} aplicandoAjuste={aplicandoAjuste} guardando={guardando} puedeGestionar={tienePermiso(user, 'caja.asignar_plan_comedor')} />)}
+            {[...planesDesayuno, ...planesComida].map(plan => <PlanMensual key={plan.id} plan={plan} consumos={consumosMesPlan} vacaciones={calendario.vacaciones || []} incidencia={incidenciasMensualidad(plan)} cambiarEstado={cambiarEstadoMensualidad} aplicarDescuento={aplicarDescuentoInasistencia} aplicandoAjuste={aplicandoAjuste} guardando={guardando} puedeGestionar={tienePermiso(user, 'caja.asignar_plan_comedor')} esAdmin={Boolean(user?.permisos?.includes(PERMISO_ADMIN))} />)}
 
             {mostrarMensualidad && <form onSubmit={crearMensualidad} className="caja-monthly-form">
               <div className="caja-form-grid">
@@ -632,7 +633,7 @@ function Mini({ titulo, valor }) { return <div style={{ padding: '0.75rem', bord
 function Modulo({ titulo, total, detalle, activo, onClick }) { return <button onClick={onClick} className="card" style={{ padding: '1rem', textAlign: 'left', cursor: 'pointer', border: `2px solid ${activo ? 'var(--red-600)' : 'var(--border)'}`, background: activo ? 'var(--surface-sunken)' : 'var(--surface)' }}><div style={{ fontWeight: 800 }}>{titulo}</div><div style={{ fontSize: '1.35rem', marginTop: '0.3rem' }}>{dinero(total)}</div><div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>{detalle} · {activo ? 'ocultar detalle' : 'ver detalle'}</div></button> }
 function Check({ label, checked, disabled, onChange }) { return <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', opacity: disabled ? 0.5 : 1 }}><input type="checkbox" checked={Boolean(checked)} disabled={disabled} onChange={e => onChange(e.target.checked)} />{label}</label> }
 
-function PlanMensual({ plan, consumos, vacaciones, incidencia, cambiarEstado, aplicarDescuento, aplicandoAjuste, guardando, puedeGestionar }) {
+function PlanMensual({ plan, consumos, vacaciones, incidencia, cambiarEstado, aplicarDescuento, aplicandoAjuste, guardando, puedeGestionar, esAdmin }) {
   const inicio = plan.fechaInicio?.toDate ? plan.fechaInicio.toDate() : new Date(plan.fechaInicio)
   const fin = plan.fechaFin?.toDate ? plan.fechaFin.toDate() : new Date(plan.fechaFin)
   const dias = incidencia?.diasPlan || contarDiasHabiles(inicio, fin, vacaciones || [])
@@ -643,10 +644,10 @@ function PlanMensual({ plan, consumos, vacaciones, incidencia, cambiarEstado, ap
   return <div style={{ marginTop: '0.65rem', padding: '0.8rem', border: '1px solid var(--border)', borderRadius: 10 }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
       <div><strong>{plan.tipo === 'desayuno' ? '🍳 Desayuno mensual' : '🍲 Comida mensual'}</strong><div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>{formatoFecha(inicio)} → {formatoFecha(fin)} · {dias} días hábiles</div></div>
-      <div style={{ textAlign: 'right' }}><strong>{dinero(montoVisible)}</strong>{descuento > 0 && <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>Original {dinero(plan.monto)} · descuento {dinero(descuento)}</div>}</div>
+      <div style={{ textAlign: 'right' }}><strong>{dinero(montoVisible)}</strong>{esAdmin && descuento > 0 && <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>Original {dinero(plan.monto)} · descuento {dinero(descuento)}</div>}</div>
     </div>
     <div style={{ marginTop: '0.65rem' }}><strong>{usados} / {dias}</strong> servicios utilizados · {Math.max(dias - usados, 0)} restantes</div>
-    {faltantes.length > 0 && <div style={{ marginTop: '0.7rem', padding: '0.65rem', borderRadius: 8, background: 'var(--surface-sunken)', border: '1px solid var(--border)' }}>
+    {esAdmin && faltantes.length > 0 && <div style={{ marginTop: '0.7rem', padding: '0.65rem', borderRadius: 8, background: 'var(--surface-sunken)', border: '1px solid var(--border)' }}>
       <strong>⚠️ Incidencia de asistencia de comedor</strong>
       <div style={{ fontSize: '0.76rem', marginTop: 3 }}>{faltantes.length} día(s) hábil(es) sin consumo registrado. Descuento sugerido: <strong>{dinero(incidencia.descuentoSugerido)}</strong>.</div>
       <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: 3 }}>{faltantes.slice(0, 8).map(d => fechaISO(d)).join(' · ')}{faltantes.length > 8 ? ' · …' : ''}</div>

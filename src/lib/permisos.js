@@ -136,6 +136,12 @@ export const CATALOGO_PERMISOS = [
           'Ver qué usuario registró cada movimiento (consumos, estancias, cobros, cortes, configuración).',
       },
       {
+        clave: 'admin.auditoria',
+        etiqueta: 'Auditar registros eliminados',
+        descripcion:
+          'Ver qué registros de comedor y estancia se eliminaron, quién los eliminó y la copia completa del registro. Normalmente solo el administrador.',
+      },
+      {
         clave: 'admin.notificaciones',
         etiqueta: 'Gestionar notificaciones (semanal, ticket de pago y saldo pendiente)',
         descripcion:

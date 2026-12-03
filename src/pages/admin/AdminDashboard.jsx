@@ -16,6 +16,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { tienePermiso } from '../../lib/permisos'
 import { ADMIN_SECCIONES as TABS } from '../../lib/adminSecciones'
 import LogTab from './LogTab'
+import AuditoriaTab from './AuditoriaTab'
 
 export default function AdminDashboard() {
   const { user } = useAuth()
@@ -61,6 +62,8 @@ export default function AdminDashboard() {
         {tab === 'usuarios' && <UsuariosTab />}
 
         {tab === 'log' && <LogTab />}
+
+        {tab === 'auditoria' && <AuditoriaTab />}
 
         {tab === 'importar' && <ImportarAlumnosTab />}
 

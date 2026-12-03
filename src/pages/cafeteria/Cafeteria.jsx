@@ -7,12 +7,13 @@ import {
   descripcionAlumno,
   sinPlantelAsignado,
 } from '../../lib/alumnos'
-import { registrarConsumo, consumosSemanaAlumno } from '../../lib/consumos'
+import { registrarConsumo, prepararConsumo, consumosSemanaAlumno } from '../../lib/consumos'
+import { eliminarRegistro } from '../../lib/eliminaciones'
 import { consumosDelDia } from '../../lib/cargaRetroactiva'
 import { registrarLog } from '../../lib/log'
 import { formatoFecha, formatoHora } from '../../lib/fechas'
 import CargaMasivaServicios from '../../components/CargaMasivaServicios'
-import { tienePermiso } from '../../lib/permisos'
+import { tienePermiso, PERMISO_ADMIN } from '../../lib/permisos'
 
 export default function Cafeteria() {
   const { user } = useAuth()
@@ -25,6 +26,10 @@ export default function Cafeteria() {
   const [mostrarCargaMasiva, setMostrarCargaMasiva] = useState(false)
   const [consumosHoy, setConsumosHoy] = useState([])
   const [soloMias, setSoloMias] = useState(false)
+  const [extra, setExtra] = useState(null) // { tipo, cantidad, numero }: confirmación para un 2.º, 3.º… servicio del día
+  const [confirmandoElim, setConfirmandoElim] = useState('') // id de la captura que se está por eliminar
+  const [eliminandoId, setEliminandoId] = useState('')
+  const esAdmin = Boolean(user?.permisos?.includes(PERMISO_ADMIN))
 
   useEffect(() => {
     listarAlumnosActivos().then(setAlumnosTodos)
@@ -59,6 +64,9 @@ export default function Cafeteria() {
           tipo: c.tipo,
           hora: c.capturadoEn?.toDate?.() || c.fecha,
           propia: c.registradoPor === user?.uid,
+          numero: Number(c.id.match(/_(\d+)$/)?.[1] || 1),
+          bloqueada: Boolean(c.cargado || c.pagado),
+          alumno: a,
         }
       })
       .sort((x, y) => (y.hora?.getTime?.() || 0) - (x.hora?.getTime?.() || 0))
@@ -70,30 +78,43 @@ export default function Cafeteria() {
     setSeleccionado(alumno)
     setTexto('')
     setAviso('')
+    setExtra(null)
     const semana = await consumosSemanaAlumno(alumno.id)
     setResumen(semana)
   }
 
-  async function registrar(tipo) {
+  const nombreServicio = (tipo) => (tipo === 'desayuno' ? 'desayuno' : 'comida')
+
+  // `vistos` = cuántos registros veía el usuario cuando se le pidió confirmar.
+  // Si mientras tanto alguien más registró otro, se vuelve a pedir confirmación.
+  async function registrar(tipo, vistos = null) {
     if (!seleccionado || registrando) return
     setRegistrando(true)
     setAviso('')
     try {
+      const { cantidad, numero } = await prepararConsumo({ alumnoId: seleccionado.id, tipo })
+      if (cantidad > 0 && cantidad !== vistos) {
+        setExtra({ tipo, cantidad, numero })
+        return
+      }
+      setExtra(null)
+
       const resultado = await registrarConsumo({
         alumno: seleccionado,
         tipo,
         registradoPor: user.uid,
+        numero,
       })
 
       if (resultado?.duplicado) {
-        setAviso(`Ya está registrado ${tipo === 'desayuno' ? 'el desayuno' : 'la comida'} de ${seleccionado.nombre} para hoy. No se creó otro registro.`)
+        setAviso(`Ya está registrado ${tipo === 'desayuno' ? 'el desayuno' : 'la comida'} de ${seleccionado.nombre} (otra captura al mismo tiempo). No se creó otro registro.`)
       } else {
         registrarLog({
-          user, accion: `cafeteria.registrar_${tipo}`, modulo: 'cafeteria', entidad: 'consumos',
-          alumno: seleccionado, detalle: { tipo },
+          user, accion: `cafeteria.registrar_${tipo}`, modulo: 'cafeteria', entidad: 'consumos', entidadId: resultado.id,
+          alumno: seleccionado, detalle: { tipo, numeroDelDia: numero },
         })
         await cargarCapturasHoy()
-        setAviso(`Registrado: ${tipo === 'desayuno' ? 'Desayuno' : 'Comida'} ✓`)
+        setAviso(`Registrado: ${tipo === 'desayuno' ? 'Desayuno' : 'Comida'}${numero > 1 ? ` (#${numero} del día)` : ''} ✓`)
         const semana = await consumosSemanaAlumno(seleccionado.id)
         setResumen(semana)
       }
@@ -105,12 +126,31 @@ export default function Cafeteria() {
     }
   }
 
+  async function eliminarCaptura(captura) {
+    if (eliminandoId) return
+    setEliminandoId(captura.id)
+    try {
+      await eliminarRegistro({ coleccion: 'consumos', id: captura.id, alumno: captura.alumno, user })
+      setConfirmandoElim('')
+      setExtra(null)
+      await cargarCapturasHoy()
+      if (seleccionado) setResumen(await consumosSemanaAlumno(seleccionado.id))
+      setAviso('Registro eliminado.')
+    } catch (error) {
+      console.error(error)
+      setAviso(`No se pudo eliminar: ${error?.message || 'intenta nuevamente.'}`)
+    } finally {
+      setEliminandoId('')
+    }
+  }
+
   function limpiarPanel() {
     // Los registros ya están guardados; esto solo prepara el panel para otra captura.
     setSeleccionado(null)
     setResumen([])
     setTexto('')
     setAviso('')
+    setExtra(null)
   }
 
   return (
@@ -119,7 +159,7 @@ export default function Cafeteria() {
         <div>
           <h1 style={{ marginTop: 0 }}>🍽️ Cafetería</h1>
           <p style={{ color: 'var(--ink-muted)', marginTop: '-0.5rem' }}>
-            Busca al alumno y registra su consumo de desayuno o comida. Cada servicio se registra una sola vez por día.
+            Busca al alumno y registra su consumo de desayuno o comida. Si el alumno ya tiene un servicio del mismo tipo hoy, se te pedirá confirmar antes de registrar otro.
           </p>
         </div>
         {seleccionado && (
@@ -226,6 +266,7 @@ export default function Cafeteria() {
                     setSeleccionado(null)
                     setResumen([])
                     setAviso('')
+                    setExtra(null)
                   }}
                 >
                   Cambiar
@@ -270,8 +311,25 @@ export default function Cafeteria() {
               </button>
             </div>
 
+            {extra && (
+              <div className="card" style={{ border: '1px solid var(--amber-500)', padding: '0.8rem 1rem', margin: '0.75rem 0' }}>
+                <strong>⚠️ {seleccionado.nombre} ya tiene {extra.cantidad} {nombreServicio(extra.tipo)}{extra.cantidad > 1 ? 's' : ''} registrado{extra.cantidad > 1 ? 's' : ''} hoy.</strong>
+                <p style={{ margin: '0.35rem 0 0.7rem', fontSize: '0.85rem', color: 'var(--ink-muted)' }}>
+                  ¿Confirmas que pidió otro? Se registrará como {nombreServicio(extra.tipo)} #{extra.numero} del día.
+                </p>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-primary" disabled={registrando} onClick={() => registrar(extra.tipo, extra.cantidad)}>
+                    {registrando ? 'Registrando…' : `Sí, registrar ${nombreServicio(extra.tipo)} #${extra.numero}`}
+                  </button>
+                  <button type="button" className="btn btn-outline" disabled={registrando} onClick={() => setExtra(null)}>
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+
             {aviso && (
-              <p style={{ color: aviso.startsWith('Ya está') ? 'var(--amber-500)' : 'var(--green-600)', fontSize: '0.85rem' }}>
+              <p style={{ color: aviso.startsWith('Ya está') || aviso.startsWith('No se pudo') ? 'var(--amber-500)' : 'var(--green-600)', fontSize: '0.85rem' }}>
                 {aviso}
               </p>
             )}
@@ -328,6 +386,20 @@ export default function Cafeteria() {
                   <div className="cafeteria-daily-info">
                     <strong>{captura.nombre}</strong>
                     <span>{captura.descripcion || captura.grupo || 'Sin grupo'} · {captura.matricula || 'Sin matrícula'}</span>
+                    {captura.numero > 1 && <span>#{captura.numero} del día</span>}
+                    {(esAdmin || (tienePermiso(user, 'cafeteria.registrar') && captura.propia && !captura.bloqueada)) && (
+                      confirmandoElim === captura.id ? (
+                        <span style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                          <strong style={{ color: 'var(--amber-500)' }}>¿Eliminar este registro?</strong>
+                          <button type="button" className="btn btn-primary btn-small" disabled={Boolean(eliminandoId)} onClick={() => eliminarCaptura(captura)}>
+                            {eliminandoId === captura.id ? 'Eliminando…' : 'Sí, eliminar'}
+                          </button>
+                          <button type="button" className="btn btn-outline btn-small" disabled={Boolean(eliminandoId)} onClick={() => setConfirmandoElim('')}>No</button>
+                        </span>
+                      ) : (
+                        <button type="button" className="btn btn-outline btn-small" style={{ alignSelf: 'flex-start' }} onClick={() => setConfirmandoElim(captura.id)}>🗑 Eliminar</button>
+                      )
+                    )}
                   </div>
                   <div className="cafeteria-daily-service">
                     <strong>{captura.tipo === 'desayuno' ? 'Desayuno' : 'Comida'}</strong>

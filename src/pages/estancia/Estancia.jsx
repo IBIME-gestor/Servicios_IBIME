@@ -24,7 +24,8 @@ import {
   describirPago,
   TIPOS_TARJETA,
 } from '../../lib/estancia'
-import { tienePermiso } from '../../lib/permisos'
+import { tienePermiso, PERMISO_ADMIN } from '../../lib/permisos'
+import { eliminarRegistro } from '../../lib/eliminaciones'
 import CargaMasivaServicios from '../../components/CargaMasivaServicios'
 import { formatoFecha, formatoHora } from '../../lib/fechas'
 import { calcularCostoEstancia, calcularMinutosEstancia, configParaEstancia, nivelAplicaEstancia, obtenerConfigEstancia } from '../../lib/pricing'
@@ -72,6 +73,8 @@ export default function Estancia() {
   const [registrando, setRegistrando] = useState(false)
   const [mostrarCargaMasiva, setMostrarCargaMasiva] = useState(false)
   const [error, setError] = useState('')
+  const [confirmandoElim, setConfirmandoElim] = useState('') // id de la estancia que se está por eliminar
+  const [eliminandoId, setEliminandoId] = useState('')
   const [configEstancia, setConfigEstancia] = useState(null)
   const [ahora, setAhora] = useState(new Date())
   const firmaRef = useRef(null)
@@ -112,6 +115,41 @@ export default function Estancia() {
   const porCobrarVisibles = delPlantel(porCobrar)
   const infoAlumno = (e) => descripcionAlumno(mapaAlumnos.get(e.alumnoId), { matricula: false }) || e.alumnoGrupo || ''
   const puedeCorte = tienePermiso(user, 'estancia.corte')
+  const esAdmin = Boolean(user?.permisos?.includes(PERMISO_ADMIN))
+  // El administrador elimina cualquiera; quien registra solo los suyos que aún no pasan por Caja o cobro.
+  const puedeEliminar = (e) => esAdmin || (tienePermiso(user, 'estancia.registrar') && e.registradoPor === user?.uid && !e.pagado && !e.cargado && !e.pendiente)
+
+  async function eliminarEstancia(e) {
+    if (eliminandoId) return
+    setEliminandoId(e.id)
+    setError('')
+    try {
+      await eliminarRegistro({ coleccion: 'estancias', id: e.id, alumno: mapaAlumnos.get(e.alumnoId), user })
+      setConfirmandoElim('')
+      await cargarRegistros()
+    } catch (err) {
+      console.error(err)
+      setError(`No se pudo eliminar: ${err?.message || 'intenta nuevamente.'}`)
+    } finally {
+      setEliminandoId('')
+    }
+  }
+
+  const controlEliminar = (e) => {
+    if (!puedeEliminar(e)) return null
+    if (confirmandoElim !== e.id) {
+      return <button type="button" className="btn btn-outline btn-small" style={{ alignSelf: 'flex-start' }} onClick={() => setConfirmandoElim(e.id)}>🗑 Eliminar</button>
+    }
+    return (
+      <span style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
+        <strong style={{ color: 'var(--amber-500)' }}>¿Eliminar este registro?</strong>
+        <button type="button" className="btn btn-primary btn-small" disabled={Boolean(eliminandoId)} onClick={() => eliminarEstancia(e)}>
+          {eliminandoId === e.id ? 'Eliminando…' : 'Sí, eliminar'}
+        </button>
+        <button type="button" className="btn btn-outline btn-small" disabled={Boolean(eliminandoId)} onClick={() => setConfirmandoElim('')}>No</button>
+      </span>
+    )
+  }
 
   // Solo participan los alumnos de niveles que tienen estancia.
   const sugerencias = filtrarAlumnos(configEstancia ? alumnos.filter((a) => nivelAplicaEstancia(a.nivel, configEstancia)) : alumnos, texto)
@@ -452,6 +490,7 @@ export default function Estancia() {
                           {minutosTexto(minutosActuales)} · {preview.costo === 0 ? 'Dentro de gracia' : dineroLocal(preview.costo)}
                         </span>
                       })()}
+                      {controlEliminar(e)}
                     </div>
                     <div className="estancia-item-actions">
                       <button className="btn btn-outline" disabled={cortando === e.id} title="Detiene el tiempo ahora; la firma y el pago se completan después" onClick={() => cortarTiempo(e)}>
@@ -516,6 +555,7 @@ export default function Estancia() {
                     ) : (
                       <span className="text-success">En estancia</span>
                     )}
+                    {controlEliminar(e)}
                   </div>
                   <div className="estancia-daily-cost">
                     {e.horaSalida ? (

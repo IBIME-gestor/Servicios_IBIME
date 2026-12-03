@@ -24,16 +24,41 @@ export async function existeConsumoDelDia({ alumnoId, tipo, fechaServicio = null
   })
 }
 
-export async function registrarConsumo({ alumno, tipo, registradoPor, fechaServicio = null, retroactivo = false }) {
+const claveDia = (fecha) =>
+  `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`
+
+/** ID del consumo: el 1.º del día conserva el ID de siempre; del 2.º en adelante lleva sufijo _2, _3… */
+const idConsumo = (alumnoId, tipo, fecha, numero = 1) => {
+  const base = `${alumnoId}_${tipo}_${claveDia(fecha)}`
+  return numero > 1 ? `${base}_${numero}` : base
+}
+
+/**
+ * Cuántos consumos de ese tipo tiene el alumno en el día y qué número toca
+ * registrar (el primer hueco libre). Cafetería lo usa para pedir confirmación
+ * cuando ya existe uno y evitar un segundo registro por doble clic.
+ */
+export async function prepararConsumo({ alumnoId, tipo, fechaServicio = null }) {
+  const fecha = fechaServicio ? new Date(fechaServicio) : new Date()
+  const inicio = new Date(fecha); inicio.setHours(0, 0, 0, 0)
+  const fin = new Date(fecha); fin.setHours(23, 59, 59, 999)
+  const snap = await getDocs(query(collection(db, 'consumos'), where('alumnoId', '==', alumnoId), where('tipo', '==', tipo)))
+  const delDia = snap.docs.filter((d) => {
+    const f = d.data().fecha?.toDate?.()
+    return f && f >= inicio && f <= fin
+  })
+  const ids = new Set(delDia.map((d) => d.id))
+  let numero = 1
+  while (ids.has(idConsumo(alumnoId, tipo, fecha, numero))) numero += 1
+  return { cantidad: delDia.length, numero }
+}
+
+export async function registrarConsumo({ alumno, tipo, registradoPor, fechaServicio = null, retroactivo = false, numero = 1 }) {
   // La clave del documento hace que la operación sea idempotente:
   // un alumno solo puede tener un desayuno y una comida por día, incluso
   // si se hacen dos clics casi simultáneos o dos terminales intentan capturarlo.
   const fecha = fechaServicio ? new Date(fechaServicio) : new Date()
-  const y = fecha.getFullYear()
-  const m = String(fecha.getMonth() + 1).padStart(2, '0')
-  const d = String(fecha.getDate()).padStart(2, '0')
-  const claveDia = `${y}-${m}-${d}`
-  const id = `${alumno.id}_${tipo}_${claveDia}`
+  const id = idConsumo(alumno.id, tipo, fecha, numero)
   const ref = doc(db, 'consumos', id)
 
   const config = await obtenerConfigComedor()
@@ -59,7 +84,7 @@ export async function registrarConsumo({ alumno, tipo, registradoPor, fechaServi
     return true
   })
 
-  return { creado, duplicado: !creado }
+  return { creado, duplicado: !creado, id }
 }
 
 export async function consumosSemanaAlumno(alumnoId) {
