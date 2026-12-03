@@ -51,7 +51,15 @@ service cloud.firestore {
       allow read: if estaAutenticado();
       allow create: if tengoPermiso('cafeteria.registrar') || tengoPermiso('admin.cargas_masivas') || tengoPermiso('cafeteria.carga_masiva') || tengoPermiso('caja.carga_masiva') || tengoPermiso('admin.carga_retroactiva');
       allow update: if esAdmin() || (tengoPermiso('caja.ver') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cargado','cargadoPor','fechaCargado','pagado','pagadoPor','fechaPagado','metodoPago','datosPago']) && (!request.resource.data.pagado || request.resource.data.cargado));
-      allow delete: if esAdmin();
+      // Eliminar: el admin siempre; quien registra solo lo suyo, mientras no esté
+      // cargado/pagado, y SOLO si en el mismo lote se crea la copia de auditoría.
+      allow delete: if esAdmin()
+        || (tengoPermiso('cafeteria.registrar')
+            && resource.data.registradoPor == request.auth.uid
+            && resource.data.get('pagado', false) != true
+            && resource.data.get('cargado', false) != true
+            && resource.data.get('pendiente', false) != true
+            && existsAfter(/databases/$(database)/documents/eliminaciones/$('consumos_' + consumoId + '_' + string(resource.data.capturadoEn.seconds())));
     }
 
     // Estancias: captura normal, carga masiva o carga administrativa pueden crear/actualizar.
@@ -76,7 +84,15 @@ service cloud.firestore {
         ]))
         // El corte solo puede marcar la estancia como incluida en un corte.
         || (tengoPermiso('estancia.corte') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['corteId','corteEn']));
-      allow delete: if esAdmin();
+      // Eliminar: el admin siempre; quien registra solo lo suyo, mientras no esté
+      // cargado/pagado, y SOLO si en el mismo lote se crea la copia de auditoría.
+      allow delete: if esAdmin()
+        || (tengoPermiso('estancia.registrar')
+            && resource.data.registradoPor == request.auth.uid
+            && resource.data.get('pagado', false) != true
+            && resource.data.get('cargado', false) != true
+            && resource.data.get('pendiente', false) != true
+            && existsAfter(/databases/$(database)/documents/eliminaciones/$('estancias_' + estanciaId + '_' + string(resource.data.capturadoEn.seconds())));
     }
 
     // Cortes de estancia (efectivo / Cometa entregados). Quien tenga el permiso
@@ -88,6 +104,17 @@ service cloud.firestore {
       allow delete: if esAdmin();
     }
 
+
+    // Auditoría de eliminaciones: copia completa del registro borrado. Se
+    // escribe en el mismo lote que el borrado; nadie puede editarla ni borrarla.
+    match /eliminaciones/{id} {
+      allow create: if estaAutenticado()
+        && request.resource.data.eliminadoPorUid == request.auth.uid
+        && ((request.resource.data.coleccion == 'consumos' && tengoPermiso('cafeteria.registrar'))
+          || (request.resource.data.coleccion == 'estancias' && tengoPermiso('estancia.registrar')));
+      allow read: if tengoPermiso('admin.auditoria');
+      allow update, delete: if false;
+    }
 
     // Bitácora de auditoría: cualquiera con sesión puede AGREGAR un registro
     // solo a su propio correo; nadie lo edita ni lo borra; solo lo lee quien
@@ -105,7 +132,12 @@ service cloud.firestore {
     match /planes_comedor/{planId} {
       allow read: if estaAutenticado();
       allow create: if tengoPermiso('caja.asignar_plan_comedor') || tengoPermiso('admin.planes_comedor');
-      allow update: if tengoPermiso('caja.asignar_plan_comedor') || tengoPermiso('admin.planes_comedor')
+      // Los descuentos por inasistencia / monto ajustado solo los modifica el administrador.
+      allow update: if esAdmin()
+        || ((tengoPermiso('caja.asignar_plan_comedor') || tengoPermiso('admin.planes_comedor'))
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+              'montoAjustado','montoOriginal','descuentoInasistencia','diasDescontados',
+              'incidenciasInasistencia','ultimaIncidenciaInasistencia','ajustadoPor']))
         || (tengoPermiso('caja.ver') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cargado','cargadoPor','fechaCargado','pagado','pagadoPor','fechaPagado','metodoPago','datosPago']));
       allow delete: if esAdmin() || tengoPermiso('caja.asignar_plan_comedor');
     }
