@@ -9,6 +9,7 @@ import {
 } from '../../lib/alumnos'
 import { registrarConsumo, prepararConsumo, consumosSemanaAlumno } from '../../lib/consumos'
 import { eliminarRegistro } from '../../lib/eliminaciones'
+import PanelConsultaRegistros from '../../components/PanelConsultaRegistros'
 import { consumosDelDia } from '../../lib/cargaRetroactiva'
 import { registrarLog } from '../../lib/log'
 import { formatoFecha, formatoHora } from '../../lib/fechas'
@@ -431,6 +432,8 @@ export default function Cafeteria() {
           )}
         </aside>
       </div>
+
+      {esAdmin && <PanelConsultaRegistros tipo="comedor" user={user} />}
     </div>
   )
 }

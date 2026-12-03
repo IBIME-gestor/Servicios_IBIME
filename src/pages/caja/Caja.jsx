@@ -25,6 +25,8 @@ import {
 import { describirPago, metodoEntraAlCorte, listarCortesEstancia } from '../../lib/estancia'
 import { obtenerConfigComedor } from '../../lib/pricingComedor'
 import { marcarDetalleCobro } from '../../lib/cobros'
+import { eliminarRegistro } from '../../lib/eliminaciones'
+import BotonEliminar from '../../components/BotonEliminar'
 import { listarPlanesComedor } from '../../lib/planesComedor'
 import { db } from '../../firebase'
 import { formatoFecha, formatoHora } from '../../lib/fechas'
@@ -339,6 +341,13 @@ export default function Caja() {
   const totalCargado = cargadoIndividual + cargadoMensual
   const totalPagado = pagadoIndividual + pagadoMensual
 
+  // Solo el administrador puede eliminar desde Caja; queda copia en la auditoría.
+  const esAdminCaja = Boolean(user?.permisos?.includes(PERMISO_ADMIN))
+  async function eliminarDesdeCaja(coleccion, id) {
+    await eliminarRegistro({ coleccion, id, alumno: seleccionado, user })
+    await cargar()
+  }
+
   async function cambiarEstado(coleccion, id, campo, valor) {
     const key = `${coleccion}-${id}-${campo}`
     setGuardando(key)
@@ -635,8 +644,8 @@ export default function Caja() {
             </form>}
           </div>
 
-          {modulo === 'comedor' && <DetalleComedor rows={consumosIndividuales} config={configComedor} cambiarEstado={cambiarEstado} guardando={guardando} planesDesayuno={planesDesayuno} planesComida={planesComida} planDesayunoPagado={planDesayunoPagado} planComidaPagado={planComidaPagado} planDesayunoActivo={planDesayunoActivo} planComidaActivo={planComidaActivo} consumosTotales={cafeteriaSeleccionada}/>} 
-          {modulo === 'estancia' && <DetalleEstancia rows={estanciaSeleccionada} cambiarEstado={cambiarEstado} guardando={guardando}/>} 
+          {modulo === 'comedor' && <DetalleComedor rows={consumosIndividuales} config={configComedor} cambiarEstado={cambiarEstado} guardando={guardando} planesDesayuno={planesDesayuno} planesComida={planesComida} planDesayunoPagado={planDesayunoPagado} planComidaPagado={planComidaPagado} planDesayunoActivo={planDesayunoActivo} planComidaActivo={planComidaActivo} consumosTotales={cafeteriaSeleccionada} onEliminar={esAdminCaja ? eliminarDesdeCaja : null}/>} 
+          {modulo === 'estancia' && <DetalleEstancia rows={estanciaSeleccionada} cambiarEstado={cambiarEstado} guardando={guardando} onEliminar={esAdminCaja ? eliminarDesdeCaja : null}/>} 
           </aside>
         </div>
       )}
@@ -683,7 +692,7 @@ function PlanMensual({ plan, consumos, vacaciones, incidencia, cambiarEstado, ap
     </div>
   </div>
 }
-function DetalleComedor({ rows, config, cambiarEstado, guardando, planesDesayuno, planesComida, planDesayunoPagado, planComidaPagado, planDesayunoActivo, planComidaActivo, consumosTotales }) {
+function DetalleComedor({ rows, config, cambiarEstado, guardando, planesDesayuno, planesComida, planDesayunoPagado, planComidaPagado, planDesayunoActivo, planComidaActivo, consumosTotales, onEliminar }) {
   const totalDesayunos = consumosTotales.filter(c => c.tipo === 'desayuno').length
   const totalComidas = consumosTotales.filter(c => c.tipo === 'comida').length
   const maxDesayunos = planesDesayuno.reduce((s, p) => s + Number(p.diasHabiles || 0), 0)
@@ -701,12 +710,23 @@ function DetalleComedor({ rows, config, cambiarEstado, guardando, planesDesayuno
     {rows.length === 0 ? <p style={{ color: 'var(--ink-muted)' }}>No hay consumos individuales pendientes de cobrar en este periodo.</p> : rows.map(c => {
       const costo = costoConsumoLocal(c, config)
       return <div key={c.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '0.8rem', alignItems: 'center', padding: '0.65rem 0', borderTop: '1px solid var(--border)' }}>
-        <div><strong>{c.tipo === 'desayuno' ? 'Desayuno' : 'Comida'}</strong><div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>{c.fecha ? `${formatoFecha(c.fecha)} · ${formatoHora(c.fecha)}` : '—'} · {dinero(costo)}</div></div>
+        <div><strong>{c.tipo === 'desayuno' ? 'Desayuno' : 'Comida'}</strong><div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>{c.fecha ? `${formatoFecha(c.fecha)} · ${formatoHora(c.fecha)}` : '—'} · {dinero(costo)}</div>{onEliminar && <BotonEliminar advertencia={c.pagado ? 'Ya está PAGADO.' : c.cargado ? 'Ya está cargado.' : ''} onConfirmar={() => onEliminar('consumos', c.id)} />}</div>
         <Check label="Cargado" checked={c.cargado} disabled={guardando === `consumos-${c.id}-cargado`} onChange={v => cambiarEstado('consumos', c.id, 'cargado', v)} />
         <Check label="Pagado" checked={c.pagado} disabled={!c.cargado || guardando === `consumos-${c.id}-pagado`} onChange={v => cambiarEstado('consumos', c.id, 'pagado', v)} />
       </div>
     })}
+    {onEliminar && (
+      <details style={{ marginTop: '1rem' }}>
+        <summary style={{ cursor: 'pointer', fontSize: '0.85rem' }}>🗑 Todos los consumos del periodo (admin) · {consumosTotales.length}</summary>
+        {[...consumosTotales].sort((a, b) => (b.fecha?.getTime?.() || 0) - (a.fecha?.getTime?.() || 0)).map((c) => (
+          <div key={c.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.8rem', alignItems: 'center', padding: '0.55rem 0', borderTop: '1px solid var(--border)' }}>
+            <div><strong>{c.tipo === 'desayuno' ? 'Desayuno' : 'Comida'}</strong><div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>{c.fecha ? `${formatoFecha(c.fecha)} · ${formatoHora(c.fecha)}` : '—'}{c.pagado ? ' · PAGADO' : c.cargado ? ' · cargado' : ''}</div></div>
+            <BotonEliminar advertencia={c.pagado ? 'Ya está PAGADO.' : c.cargado ? 'Ya está cargado.' : ''} onConfirmar={() => onEliminar('consumos', c.id)} />
+          </div>
+        ))}
+      </details>
+    )}
   </div>
 }
 
-function DetalleEstancia({ rows, cambiarEstado, guardando }) { return <div style={{ marginTop: '1rem' }}><h3 style={{ fontSize: '0.95rem' }}>Detalle de estancia</h3>{rows.length === 0 ? <p style={{ color: 'var(--ink-muted)' }}>Sin estancias cerradas.</p> : rows.map(e => e.ajusteAcuerdo ? <div key={e.id} style={{ padding: '0.65rem 0', borderTop: '1px solid var(--border)' }}><strong>{e.horaEntrada ? formatoFecha(e.horaEntrada) : '—'}</strong><div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>{e.horaEntrada ? formatoHora(e.horaEntrada) : '—'} → {e.horaSalida ? formatoHora(e.horaSalida) : '—'} · {e.minutos || 0} min · {dinero(0)}{e.costoOriginal ? ` (original ${dinero(e.costoOriginal)})` : ''}</div><div style={{ fontSize: '0.76rem', fontWeight: 700 }}>🤝 Ajuste acuerdo · solo historial, sin acciones de caja</div></div> : <div key={e.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '0.8rem', alignItems: 'center', padding: '0.65rem 0', borderTop: '1px solid var(--border)' }}><div><strong>{e.horaEntrada ? formatoFecha(e.horaEntrada) : '—'}</strong><div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>{e.horaEntrada ? formatoHora(e.horaEntrada) : '—'} → {e.horaSalida ? formatoHora(e.horaSalida) : '—'} · {e.minutos || 0} min · {dinero(e.costo)}</div></div><Check label="Cargado" checked={e.cargado} disabled={guardando === `estancias-${e.id}-cargado`} onChange={v => cambiarEstado('estancias', e.id, 'cargado', v)} /><Check label="Pagado" checked={e.pagado} disabled={!e.cargado || guardando === `estancias-${e.id}-pagado`} onChange={v => cambiarEstado('estancias', e.id, 'pagado', v)} />{metodoEntraAlCorte(e.metodoPago) && <div style={{ gridColumn: '1 / -1', fontSize: '0.76rem', fontWeight: 700 }}>{e.metodoPago === 'efectivo' ? '💵' : '💳'} Pagado en {describirPago(e)} desde Estancia{e.tarjeta?.titular ? ` · titular ${e.tarjeta.titular}` : ''}{e.corteId ? ' · ya incluido en un corte' : ' · pendiente de corte'}</div>}{e.pendiente && !e.pagado && <div style={{ gridColumn: '1 / -1', fontSize: '0.76rem', fontWeight: 700, color: '#92400e' }}>⏳ Pendiente de pago (el papá no pagó en su momento)</div>}</div>)}</div> }
+function DetalleEstancia({ rows, cambiarEstado, guardando, onEliminar }) { return <div style={{ marginTop: '1rem' }}><h3 style={{ fontSize: '0.95rem' }}>Detalle de estancia</h3>{rows.length === 0 ? <p style={{ color: 'var(--ink-muted)' }}>Sin estancias cerradas.</p> : rows.map(e => e.ajusteAcuerdo ? <div key={e.id} style={{ padding: '0.65rem 0', borderTop: '1px solid var(--border)' }}><strong>{e.horaEntrada ? formatoFecha(e.horaEntrada) : '—'}</strong><div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>{e.horaEntrada ? formatoHora(e.horaEntrada) : '—'} → {e.horaSalida ? formatoHora(e.horaSalida) : '—'} · {e.minutos || 0} min · {dinero(0)}{e.costoOriginal ? ` (original ${dinero(e.costoOriginal)})` : ''}</div><div style={{ fontSize: '0.76rem', fontWeight: 700 }}>🤝 Ajuste acuerdo · solo historial, sin acciones de caja</div>{onEliminar && <BotonEliminar advertencia={e.pagado ? 'Ya está PAGADO.' : ''} onConfirmar={() => onEliminar('estancias', e.id)} />}</div> : <div key={e.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '0.8rem', alignItems: 'center', padding: '0.65rem 0', borderTop: '1px solid var(--border)' }}><div><strong>{e.horaEntrada ? formatoFecha(e.horaEntrada) : '—'}</strong><div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>{e.horaEntrada ? formatoHora(e.horaEntrada) : '—'} → {e.horaSalida ? formatoHora(e.horaSalida) : '—'} · {e.minutos || 0} min · {dinero(e.costo)}</div>{onEliminar && <BotonEliminar advertencia={e.pagado ? 'Ya está PAGADO.' : e.cargado ? 'Ya está cargado.' : ''} onConfirmar={() => onEliminar('estancias', e.id)} />}</div><Check label="Cargado" checked={e.cargado} disabled={guardando === `estancias-${e.id}-cargado`} onChange={v => cambiarEstado('estancias', e.id, 'cargado', v)} /><Check label="Pagado" checked={e.pagado} disabled={!e.cargado || guardando === `estancias-${e.id}-pagado`} onChange={v => cambiarEstado('estancias', e.id, 'pagado', v)} />{metodoEntraAlCorte(e.metodoPago) && <div style={{ gridColumn: '1 / -1', fontSize: '0.76rem', fontWeight: 700 }}>{e.metodoPago === 'efectivo' ? '💵' : '💳'} Pagado en {describirPago(e)} desde Estancia{e.tarjeta?.titular ? ` · titular ${e.tarjeta.titular}` : ''}{e.corteId ? ' · ya incluido en un corte' : ' · pendiente de corte'}</div>}{e.pendiente && !e.pagado && <div style={{ gridColumn: '1 / -1', fontSize: '0.76rem', fontWeight: 700, color: '#92400e' }}>⏳ Pendiente de pago (el papá no pagó en su momento)</div>}</div>)}</div> }
