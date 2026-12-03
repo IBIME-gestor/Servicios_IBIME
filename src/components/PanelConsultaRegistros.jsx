@@ -37,7 +37,7 @@ async function consultarRango(coleccion, inicio, fin) {
  * comedor o estancia por periodo, plantel, nivel y texto, y permite eliminarlos
  * uno por uno o varios a la vez. Cada eliminación deja su copia en la auditoría.
  */
-export default function PanelConsultaRegistros({ tipo, user }) {
+export default function PanelConsultaRegistros({ tipo, user, onEliminado }) {
   const coleccion = tipo === 'comedor' ? 'consumos' : 'estancias'
   const hoy = fechaISO(new Date())
   const [abierto, setAbierto] = useState(false)
@@ -127,6 +127,7 @@ export default function PanelConsultaRegistros({ tipo, user }) {
     await eliminarRegistro({ coleccion, id: r.id, alumno: r._alumno, user })
     setRegistros((prev) => prev.filter((x) => x.id !== r.id))
     setSeleccion((prev) => { const n = new Set(prev); n.delete(r.id); return n })
+    onEliminado?.()
   }
 
   async function eliminarLote() {
@@ -148,104 +149,123 @@ export default function PanelConsultaRegistros({ tipo, user }) {
     setConfirmandoLote(false)
     setBorrandoLote(false)
     setAviso(`Eliminados: ${hechos}.`)
+    if (hechos > 0) onEliminado?.()
     if (fallos.length) setError(`No se pudieron eliminar ${fallos.length}: ${fallos.slice(0, 3).join(' · ')}`)
   }
 
   const titulo = tipo === 'comedor' ? 'comedor' : 'estancia'
+  const estadoDe = (r) => (r.pagado ? <span className="badge badge-ok">Pagado</span>
+    : r.pendiente ? <span className="badge badge-warn">Cobro pendiente</span>
+    : r.cargado ? <span className="badge badge-warn">Cargado</span>
+    : <span className="badge badge-muted">Sin cargar</span>)
 
   return (
-    <div className="card" style={{ padding: '1rem', marginTop: '1rem' }}>
-      <div className="section-heading">
+    <div className="card consulta-panel">
+      <div className="consulta-head">
         <div>
-          <h3 style={{ margin: 0 }}>🔎 Consulta y corrección de registros de {titulo}</h3>
-          <span>Solo administrador · busca por periodo, plantel, nivel o alumno y elimina</span>
+          <h3>🔎 Consulta y corrección · {titulo}</h3>
+          <span>Solo administrador · filtra por periodo, plantel, nivel o alumno y elimina registros</span>
         </div>
         <button type="button" className="btn btn-outline btn-small" onClick={() => setAbierto((v) => !v)}>{abierto ? 'Ocultar' : 'Abrir panel'}</button>
       </div>
 
       {abierto && (
-        <>
-          <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', alignItems: 'end', margin: '.8rem 0 .4rem' }}>
-            <label><div style={{ fontSize: '.74rem' }}>Desde</div><input className="input" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
-            <label><div style={{ fontSize: '.74rem' }}>Hasta</div><input className="input" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
-            <button type="button" className="btn btn-outline btn-small" onClick={() => rangoRapido(hoyD, hoyD)}>Hoy</button>
-            <button type="button" className="btn btn-outline btn-small" onClick={() => rangoRapido(ayer, ayer)}>Ayer</button>
-            <button type="button" className="btn btn-outline btn-small" onClick={() => rangoRapido(lunes, hoyD)}>Esta semana</button>
-            <button type="button" className="btn btn-outline btn-small" onClick={() => rangoRapido(mesIni, hoyD)}>Este mes</button>
+        <div className="consulta-body">
+          <div className="consulta-filtros">
+            <label className="consulta-field"><span>Desde</span><input className="input" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></label>
+            <label className="consulta-field"><span>Hasta</span><input className="input" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></label>
+            <label className="consulta-field wide"><span>Buscar alumno</span><input className="input" placeholder="Nombre, matrícula o grupo…" value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
+            <label className="consulta-field">
+              <span>Plantel</span>
+              <select className="input" value={plantel} onChange={(e) => { setPlantel(e.target.value); setNivel('') }}>
+                <option value="">Todos</option>
+                {planteles.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </label>
+            <label className="consulta-field">
+              <span>Nivel</span>
+              <select className="input" value={nivel} onChange={(e) => setNivel(e.target.value)}>
+                <option value="">Todos</option>
+                {niveles.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+            {tipo === 'comedor' && (
+              <label className="consulta-field">
+                <span>Servicio</span>
+                <select className="input" value={servicio} onChange={(e) => setServicio(e.target.value)}>
+                  <option value="">Desayuno y comida</option>
+                  <option value="desayuno">Solo desayuno</option>
+                  <option value="comida">Solo comida</option>
+                </select>
+              </label>
+            )}
             <button type="button" className="btn btn-primary" disabled={cargando} onClick={consultar}>{cargando ? 'Consultando…' : 'Consultar periodo'}</button>
           </div>
-          <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', margin: '.4rem 0 .8rem' }}>
-            <input className="input" style={{ maxWidth: 280 }} placeholder="Buscar alumno, matrícula, grupo…" value={texto} onChange={(e) => setTexto(e.target.value)} />
-            <select className="input" style={{ maxWidth: 200 }} value={plantel} onChange={(e) => { setPlantel(e.target.value); setNivel('') }}>
-              <option value="">Todos los planteles</option>
-              {planteles.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-            <select className="input" style={{ maxWidth: 180 }} value={nivel} onChange={(e) => setNivel(e.target.value)}>
-              <option value="">Todos los niveles</option>
-              {niveles.map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-            {tipo === 'comedor' && (
-              <select className="input" style={{ maxWidth: 160 }} value={servicio} onChange={(e) => setServicio(e.target.value)}>
-                <option value="">Desayuno y comida</option>
-                <option value="desayuno">Solo desayuno</option>
-                <option value="comida">Solo comida</option>
-              </select>
-            )}
+
+          <div className="consulta-rapidos">
+            <span>Atajos:</span>
+            <button type="button" className="chip" onClick={() => rangoRapido(hoyD, hoyD)}>Hoy</button>
+            <button type="button" className="chip" onClick={() => rangoRapido(ayer, ayer)}>Ayer</button>
+            <button type="button" className="chip" onClick={() => rangoRapido(lunes, hoyD)}>Esta semana</button>
+            <button type="button" className="chip" onClick={() => rangoRapido(mesIni, hoyD)}>Este mes</button>
           </div>
 
-          {error && <div className="form-error">⚠️ {error}</div>}
-          {aviso && <p style={{ fontSize: '.82rem', color: 'var(--ink-muted)' }}>{aviso}</p>}
+          {error && <div className="form-error" style={{ marginTop: '.7rem' }}>⚠️ {error}</div>}
+          {aviso && <p className="consulta-aviso">{aviso}</p>}
 
           {consultado && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '.7rem', flexWrap: 'wrap', margin: '.3rem 0 .6rem' }}>
-              <strong>{filas.length} {filas.length === 1 ? 'registro' : 'registros'}</strong>
+            <div className="consulta-barra">
+              <span className="conteo"><strong>{filas.length}</strong> {filas.length === 1 ? 'registro' : 'registros'}{seleccionadas.length > 0 ? ` · ${seleccionadas.length} seleccionado${seleccionadas.length === 1 ? '' : 's'}` : ''}</span>
               {seleccionadas.length > 0 && (confirmandoLote ? (
-                <span style={{ display: 'inline-flex', gap: '.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <strong style={{ color: '#b91c1c', fontSize: '.8rem' }}>
-                    ¿Eliminar {seleccionadas.length} {seleccionadas.length === 1 ? 'registro' : 'registros'}?{pagadasSel ? ` ${pagadasSel} ya están PAGADOS.` : ''}
-                  </strong>
-                  <button type="button" className="btn btn-primary btn-small" disabled={borrandoLote} onClick={eliminarLote}>{borrandoLote ? 'Eliminando…' : 'Sí, eliminar'}</button>
-                  <button type="button" className="btn btn-outline btn-small" disabled={borrandoLote} onClick={() => setConfirmandoLote(false)}>No</button>
+                <span className="confirmar-eliminar">
+                  <strong>¿Eliminar {seleccionadas.length} {seleccionadas.length === 1 ? 'registro' : 'registros'}?{pagadasSel ? ` ${pagadasSel} ya están PAGADOS.` : ''}</strong>
+                  <button type="button" className="btn btn-small btn-danger" disabled={borrandoLote} onClick={eliminarLote}>{borrandoLote ? 'Eliminando…' : 'Sí, eliminar'}</button>
+                  <button type="button" className="btn btn-small btn-outline" disabled={borrandoLote} onClick={() => setConfirmandoLote(false)}>No</button>
                 </span>
               ) : (
-                <button type="button" className="btn btn-outline btn-small" onClick={() => setConfirmandoLote(true)}>🗑 Eliminar seleccionados ({seleccionadas.length})</button>
+                <button type="button" className="btn btn-small btn-eliminar" onClick={() => setConfirmandoLote(true)}>🗑 Eliminar seleccionados ({seleccionadas.length})</button>
               ))}
             </div>
           )}
 
-          {consultado && filas.length === 0 ? <p className="page-muted">Sin registros con esos filtros.</p> : filas.length > 0 && (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="caja-table" style={{ width: '100%' }}>
+          {consultado && filas.length === 0 ? <p className="page-muted" style={{ marginTop: '.8rem' }}>Sin registros con esos filtros.</p> : filas.length > 0 && (
+            <div className="consulta-tabla-wrap">
+              <table className="consulta-table">
                 <thead>
                   <tr>
-                    <th><input type="checkbox" checked={todasMarcadas} onChange={alternarTodas} title="Seleccionar todos los filtrados" /></th>
-                    <th>Fecha</th><th>Alumno</th><th>{tipo === 'comedor' ? 'Servicio' : 'Estancia'}</th><th>Costo</th><th>Estado</th><th />
+                    <th className="col-check"><input type="checkbox" checked={todasMarcadas} onChange={alternarTodas} title="Seleccionar todos los filtrados" /></th>
+                    <th className="col-fecha">Fecha</th>
+                    <th>Alumno</th>
+                    <th>{tipo === 'comedor' ? 'Servicio' : 'Estancia'}</th>
+                    <th className="num">Costo</th>
+                    <th className="col-estado">Estado</th>
+                    <th className="col-accion" />
                   </tr>
                 </thead>
                 <tbody>
                   {filas.map((r) => (
-                    <tr key={r.id}>
-                      <td><input type="checkbox" checked={seleccion.has(r.id)} onChange={() => alternar(r.id)} /></td>
-                      <td>{fmt(r._fecha)}</td>
+                    <tr key={r.id} className={seleccion.has(r.id) ? 'marcada' : ''}>
+                      <td className="col-check"><input type="checkbox" checked={seleccion.has(r.id)} onChange={() => alternar(r.id)} /></td>
+                      <td className="col-fecha">{fmt(r._fecha)}</td>
                       <td>
                         <strong>{r.alumnoNombre || '—'}</strong>
-                        <small style={{ display: 'block' }}>{[r._plantel, r._nivel, r._grado].filter(Boolean).join(' · ')}{r._matricula ? ` · ${r._matricula}` : ''}</small>
+                        <small>{[r._plantel, r._nivel, r._grado].filter(Boolean).join(' · ')}{r._matricula ? ` · ${r._matricula}` : ''}</small>
                       </td>
                       <td>
                         {tipo === 'comedor'
-                          ? <>{r.tipo === 'desayuno' ? '🍳 Desayuno' : '🍲 Comida'}{/_(\d+)$/.test(r.id) ? ` (#${r.id.match(/_(\d+)$/)[1]} del día)` : ''}</>
-                          : <>{r._salida ? `Salida ${fmt(r._salida)}` : 'Sin salida (en estancia)'}{r.minutos ? ` · ${r.minutos} min` : ''}</>}
+                          ? <>{r.tipo === 'desayuno' ? '🍳 Desayuno' : '🍲 Comida'}{/_(\d+)$/.test(r.id) ? <small>#{r.id.match(/_(\d+)$/)[1]} del día</small> : null}</>
+                          : <>{r._salida ? `Salida ${fmt(r._salida)}` : 'Sin salida (en estancia)'}{r.minutos ? <small>{r.minutos} min</small> : null}</>}
                       </td>
-                      <td>{dinero(r.costo)}</td>
-                      <td>{r.pagado ? <strong style={{ color: '#b91c1c' }}>PAGADO</strong> : r.cargado ? 'Cargado' : r.pendiente ? 'Pendiente' : '—'}</td>
-                      <td><BotonEliminar advertencia={r.pagado ? 'Ya está PAGADO.' : r.cargado ? 'Ya está cargado.' : ''} onConfirmar={() => eliminarUno(r)} /></td>
+                      <td className="num">{dinero(r.costo)}</td>
+                      <td className="col-estado">{estadoDe(r)}</td>
+                      <td className="col-accion"><BotonEliminar advertencia={r.pagado ? 'Ya está PAGADO.' : r.cargado ? 'Ya está cargado.' : ''} onConfirmar={() => eliminarUno(r)} /></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   )

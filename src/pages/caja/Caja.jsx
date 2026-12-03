@@ -27,6 +27,7 @@ import { obtenerConfigComedor } from '../../lib/pricingComedor'
 import { marcarDetalleCobro } from '../../lib/cobros'
 import { eliminarRegistro } from '../../lib/eliminaciones'
 import BotonEliminar from '../../components/BotonEliminar'
+import PanelConsultaRegistros from '../../components/PanelConsultaRegistros'
 import { listarPlanesComedor } from '../../lib/planesComedor'
 import { db } from '../../firebase'
 import { formatoFecha, formatoHora } from '../../lib/fechas'
@@ -494,31 +495,32 @@ export default function Caja() {
       <div className="page-heading"><div><h1>💳 Caja</h1>
       <p className="page-subtitle">Consulta, carga y pago de servicios por cualquier periodo.</p></div></div>
 
-      <div className="card" style={{ padding: '1rem', marginBottom: '1rem' }}>
-        <div style={{ display: 'flex', alignItems: 'end', gap: '0.8rem', flexWrap: 'wrap' }}>
+      <div className="card caja-toolbar">
+        <div className="caja-toolbar-row">
           <CampoFecha label="Desde" value={fechaDesde} onChange={setFechaDesde} />
           <CampoFecha label="Hasta" value={fechaHasta} onChange={setFechaHasta} />
           <button className="btn btn-outline" onClick={() => { const d = new Date(); setFechaDesde(fechaInput(d)); setFechaHasta(fechaInput(d)) }}>Hoy</button>
           <button className="btn btn-outline" onClick={() => { const d = new Date(); const day = d.getDay() || 7; const monday = new Date(d); monday.setDate(d.getDate() - day + 1); const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6); setFechaDesde(fechaInput(monday)); setFechaHasta(fechaInput(sunday)) }}>Esta semana</button>
+          <span className="caja-toolbar-spacer" />
           <button className="btn btn-primary" disabled={cargando} onClick={cargar}>{cargando ? 'Consultando…' : 'Consultar periodo'}</button>
         </div>
-        <div style={{ marginTop: '0.7rem', fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-          Este filtro permite consultar y trabajar cargos/pagos de días o semanas anteriores sin perder el histórico.
-        </div>
+        <p className="caja-toolbar-hint">Este filtro permite consultar y trabajar cargos/pagos de días o semanas anteriores sin perder el histórico.</p>
       </div>
 
       {error && <div className="card" style={{ padding: '0.8rem 1rem', marginBottom: '1rem', border: '1px solid #ef4444', color: '#b91c1c' }}>⚠️ {error}</div>}
       {sinPlantelAsignado(user) && <div className="card form-error">Tu cuenta aún no tiene un plantel asignado, por eso no ves alumnos. Pide al administrador que te lo asigne.</div>}
 
-      {tienePermiso(user, 'caja.carga_masiva') && <div style={{ marginBottom: '1rem' }}>
+      {tienePermiso(user, 'caja.carga_masiva') && <div className="caja-extra-actions">
         <button className="btn btn-outline" onClick={() => setMostrarCargaMasiva(v => !v)}>📦 {mostrarCargaMasiva ? 'Ocultar carga masiva' : 'Carga masiva'}</button>
         {mostrarCargaMasiva && <div style={{ marginTop: '0.8rem' }}><CargaMasivaServicios tipo="comedor" /></div>}
       </div>}
 
       <div className="caja-kpis">
-        <Kpi titulo="Alumnos" valor={alumnos.length} />
+        <Kpi titulo="Alumnos" icono="🎓" tono="navy" valor={alumnos.length} />
         <Kpi
           titulo="Con comedor"
+          icono="🍽️"
+          tono="amber"
           valor={actividad.filter(a => a.cafeteria.length).length}
           desplegable
           activo={panelResumen === 'comedor'}
@@ -526,15 +528,19 @@ export default function Caja() {
         />
         <Kpi
           titulo="Con estancia"
+          icono="🏫"
+          tono="navy"
           valor={actividad.filter(a => a.estancia.length).length}
           desplegable
           activo={panelResumen === 'estancia'}
           onClick={() => setPanelResumen(panelResumen === 'estancia' ? null : 'estancia')}
         />
-        {[['esperado', 'Esperado'], ['cargado', 'Cargado'], ['pagado', 'Pagado']].map(([clave, titulo]) => (
+        {[['esperado', 'Esperado', '📋', 'navy'], ['cargado', 'Cargado', '🧾', 'amber'], ['pagado', 'Pagado', '✅', 'green']].map(([clave, titulo, icono, tono]) => (
           <Kpi
             key={clave}
             titulo={titulo}
+            icono={icono}
+            tono={tono}
             valor={dinero(totalesPeriodo[clave])}
             desplegable
             activo={panelResumen === clave}
@@ -587,13 +593,13 @@ export default function Caja() {
               </div>
               <div className="caja-table-wrap">
                 <table className="caja-table">
-                  <thead><tr><th>Alumno</th>{verTodosPlanteles && <th>Plantel</th>}<th>Nivel · Grado · Grupo</th><th>Comedor</th><th>Estancia</th><th>Total</th></tr></thead>
+                  <thead><tr><th>Alumno</th>{verTodosPlanteles && <th>Plantel</th>}<th>Nivel · Grado · Grupo</th><th className="num">Comedor</th><th className="num">Estancia</th><th className="num">Total</th></tr></thead>
                   <tbody>
                     {filtrados.map(a => {
                       const selected = a.id === seleccionadoId
                       return <tr key={a.id} onClick={() => seleccionar(a)} className={selected ? 'selected' : ''}>
                         <td><strong>{selected ? '▶ ' : ''}{a.nombre}</strong><small>{a.matricula}</small></td>
-                        {verTodosPlanteles && <td>{a.plantel}</td>}<td>{gradoGrupo(a)}</td><td>🍽️ {a.cafeteria.length}</td><td>🏫 {a.estancia.length}</td><td><strong>{dinero(a.fin.esperado)}</strong></td>
+                        {verTodosPlanteles && <td>{a.plantel}</td>}<td>{gradoGrupo(a)}</td><td className="num">🍽️ {a.cafeteria.length}</td><td className="num">🏫 {a.estancia.length}</td><td className="num"><strong>{dinero(a.fin.esperado)}</strong></td>
                       </tr>
                     })}
                   </tbody>
@@ -650,6 +656,13 @@ export default function Caja() {
         </div>
       )}
 
+      {esAdminCaja && (
+        <>
+          <h2 className="caja-admin-tools-title">🛠️ Herramientas de administrador</h2>
+          <PanelConsultaRegistros tipo="comedor" user={user} onEliminado={cargar} />
+          <PanelConsultaRegistros tipo="estancia" user={user} onEliminado={cargar} />
+        </>
+      )}
     </div>
   )
 }
@@ -658,8 +671,8 @@ function costoConsumoLocal(c, config) {
   return Number(c.costo) || (c.tipo === 'desayuno' ? Number(config?.precioDesayuno || 0) : Number(config?.precioComida || 0))
 }
 
-function CampoFecha({ label, value, onChange }) { return <label style={{ minWidth: 155 }}><div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', marginBottom: 4 }}>{label}</div><input className="input" type="date" value={value} onChange={e => onChange(e.target.value)} /></label> }
-function Kpi({ titulo, valor, desplegable = false, activo = false, onClick }) { return <button type="button" className={`card caja-kpi ${activo ? 'active' : ''} ${desplegable ? 'clickable' : ''}`} onClick={onClick} disabled={!desplegable} aria-pressed={activo}><div className="caja-kpi-value">{valor}</div><div className="caja-kpi-label">{titulo}{desplegable ? <span>{activo ? '▲' : '▼'}</span> : null}</div></button> }
+function CampoFecha({ label, value, onChange }) { return <label className="caja-field"><span>{label}</span><input className="input" type="date" value={value} onChange={e => onChange(e.target.value)} /></label> }
+function Kpi({ titulo, valor, icono = '', tono = 'navy', desplegable = false, activo = false, onClick }) { return <button type="button" className={`card caja-kpi tono-${tono} ${activo ? 'active' : ''} ${desplegable ? 'clickable' : ''}`} onClick={onClick} disabled={!desplegable} aria-pressed={activo}><div className="caja-kpi-top"><span className="caja-kpi-icon" aria-hidden="true">{icono}</span>{desplegable ? <span className="caja-kpi-caret">{activo ? '▲' : '▼'}</span> : null}</div><div className="caja-kpi-value">{valor}</div><div className="caja-kpi-label">{titulo}</div></button> }
 function Mini({ titulo, valor }) { return <div style={{ padding: '0.75rem', border: '1px solid var(--border)', borderRadius: 10 }}><div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>{titulo}</div><strong>{valor}</strong></div> }
 function Modulo({ titulo, total, detalle, activo, onClick }) { return <button onClick={onClick} className="card" style={{ padding: '1rem', textAlign: 'left', cursor: 'pointer', border: `2px solid ${activo ? 'var(--red-600)' : 'var(--border)'}`, background: activo ? 'var(--surface-sunken)' : 'var(--surface)' }}><div style={{ fontWeight: 800 }}>{titulo}</div><div style={{ fontSize: '1.35rem', marginTop: '0.3rem' }}>{dinero(total)}</div><div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>{detalle} · {activo ? 'ocultar detalle' : 'ver detalle'}</div></button> }
 function Check({ label, checked, disabled, onChange }) { return <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', opacity: disabled ? 0.5 : 1 }}><input type="checkbox" checked={Boolean(checked)} disabled={disabled} onChange={e => onChange(e.target.checked)} />{label}</label> }

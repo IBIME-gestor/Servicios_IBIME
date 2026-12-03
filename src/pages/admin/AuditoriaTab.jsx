@@ -97,8 +97,8 @@ export default function AuditoriaTab() {
       </div>
       {error && <div className="form-error">⚠️ {error}</div>}
       {cargando ? <p className="page-muted">Cargando…</p> : filtrados.length === 0 ? <p className="page-muted">Sin eliminaciones con esos filtros.</p> : (
-        <div style={{ overflowX: 'auto' }}>
-          <table className="caja-table" style={{ width: '100%' }}>
+        <div className="consulta-tabla-wrap">
+          <table className="consulta-table">
             <thead><tr><th>Eliminado</th><th>Eliminado por</th><th>Tipo</th><th>Alumno</th><th>Servicio</th><th /></tr></thead>
             <tbody>
               {filtrados.map((r) => (

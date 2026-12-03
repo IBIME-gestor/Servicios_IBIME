@@ -9,6 +9,7 @@ import {
 } from '../../lib/alumnos'
 import { registrarConsumo, prepararConsumo, consumosSemanaAlumno } from '../../lib/consumos'
 import { eliminarRegistro } from '../../lib/eliminaciones'
+import BotonEliminar from '../../components/BotonEliminar'
 import PanelConsultaRegistros from '../../components/PanelConsultaRegistros'
 import { consumosDelDia } from '../../lib/cargaRetroactiva'
 import { registrarLog } from '../../lib/log'
@@ -36,8 +37,6 @@ export default function Cafeteria() {
   const [consumosHoy, setConsumosHoy] = useState([])
   const [soloMias, setSoloMias] = useState(false)
   const [extra, setExtra] = useState(null) // { tipo, cantidad, numero }: confirmación para un 2.º, 3.º… servicio del día
-  const [confirmandoElim, setConfirmandoElim] = useState('') // id de la captura que se está por eliminar
-  const [eliminandoId, setEliminandoId] = useState('')
   const esAdmin = Boolean(user?.permisos?.includes(PERMISO_ADMIN))
   const [fechaVistaInput, setFechaVistaInput] = useState('') // solo admin: ver y corregir otro día
   const fechaVista = esAdmin && fechaDiaValida(fechaVistaInput) && fechaVistaInput < hoyISO() ? fechaVistaInput : ''
@@ -61,7 +60,7 @@ export default function Cafeteria() {
       console.error(err)
     }
   }
-  useEffect(() => { setConfirmandoElim(''); cargarCapturasHoy() }, [fechaVista])
+  useEffect(() => { cargarCapturasHoy() }, [fechaVista])
 
   const capturasHoy = useMemo(() => {
     return consumosHoy
@@ -140,22 +139,13 @@ export default function Cafeteria() {
     }
   }
 
+  // Si falla, el error llega al botón de eliminar y se muestra junto a él.
   async function eliminarCaptura(captura) {
-    if (eliminandoId) return
-    setEliminandoId(captura.id)
-    try {
-      await eliminarRegistro({ coleccion: 'consumos', id: captura.id, alumno: captura.alumno, user })
-      setConfirmandoElim('')
-      setExtra(null)
-      await cargarCapturasHoy()
-      if (seleccionado) setResumen(await consumosSemanaAlumno(seleccionado.id))
-      setAviso('Registro eliminado.')
-    } catch (error) {
-      console.error(error)
-      setAviso(`No se pudo eliminar: ${error?.message || 'intenta nuevamente.'}`)
-    } finally {
-      setEliminandoId('')
-    }
+    await eliminarRegistro({ coleccion: 'consumos', id: captura.id, alumno: captura.alumno, user })
+    setExtra(null)
+    await cargarCapturasHoy()
+    if (seleccionado) setResumen(await consumosSemanaAlumno(seleccionado.id))
+    setAviso('Registro eliminado.')
   }
 
   function limpiarPanel() {
@@ -382,7 +372,7 @@ export default function Cafeteria() {
             </button>
           </div>
           {esAdmin && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', fontSize: '.78rem', padding: '.55rem 0 .2rem' }}>
+            <div className="vista-dia">
               <span>Ver otro día (admin):</span>
               <input className="input" type="date" style={{ maxWidth: 160 }} max={hoyISO()} value={fechaVistaInput} onChange={(e) => setFechaVistaInput(e.target.value)} />
               {fechaVistaInput && <button type="button" className="btn btn-outline btn-small" onClick={() => setFechaVistaInput('')}>Hoy</button>}
@@ -408,24 +398,16 @@ export default function Cafeteria() {
                     <strong>{captura.nombre}</strong>
                     <span>{captura.descripcion || captura.grupo || 'Sin grupo'} · {captura.matricula || 'Sin matrícula'}</span>
                     {captura.numero > 1 && <span>#{captura.numero} del día</span>}
-                    {(esAdmin || (tienePermiso(user, 'cafeteria.registrar') && captura.propia && !captura.bloqueada)) && (
-                      confirmandoElim === captura.id ? (
-                        <span style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                          <strong style={{ color: 'var(--amber-500)' }}>¿Eliminar este registro?</strong>
-                          <button type="button" className="btn btn-primary btn-small" disabled={Boolean(eliminandoId)} onClick={() => eliminarCaptura(captura)}>
-                            {eliminandoId === captura.id ? 'Eliminando…' : 'Sí, eliminar'}
-                          </button>
-                          <button type="button" className="btn btn-outline btn-small" disabled={Boolean(eliminandoId)} onClick={() => setConfirmandoElim('')}>No</button>
-                        </span>
-                      ) : (
-                        <button type="button" className="btn btn-outline btn-small" style={{ alignSelf: 'flex-start' }} onClick={() => setConfirmandoElim(captura.id)}>🗑 Eliminar</button>
-                      )
-                    )}
                   </div>
                   <div className="cafeteria-daily-service">
                     <strong>{captura.tipo === 'desayuno' ? 'Desayuno' : 'Comida'}</strong>
                     <span>{formatoHora(captura.hora)}</span>
                   </div>
+                  {(esAdmin || (tienePermiso(user, 'cafeteria.registrar') && captura.propia && !captura.bloqueada)) && (
+                    <div className="registro-acciones">
+                      <BotonEliminar advertencia={captura.bloqueada ? 'Ya está cargado o pagado.' : ''} onConfirmar={() => eliminarCaptura(captura)} />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

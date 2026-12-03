@@ -26,6 +26,7 @@ import {
 } from '../../lib/estancia'
 import { tienePermiso, PERMISO_ADMIN } from '../../lib/permisos'
 import { eliminarRegistro } from '../../lib/eliminaciones'
+import BotonEliminar from '../../components/BotonEliminar'
 import PanelConsultaRegistros from '../../components/PanelConsultaRegistros'
 import CargaMasivaServicios from '../../components/CargaMasivaServicios'
 import { formatoFecha, formatoHora } from '../../lib/fechas'
@@ -82,11 +83,9 @@ export default function Estancia() {
   const [registrando, setRegistrando] = useState(false)
   const [mostrarCargaMasiva, setMostrarCargaMasiva] = useState(false)
   const [error, setError] = useState('')
-  const [confirmandoElim, setConfirmandoElim] = useState('') // id de la estancia que se está por eliminar
   const [fechaVistaInput, setFechaVistaInput] = useState('') // solo admin: ver y corregir otro día
   const [registrosPasados, setRegistrosPasados] = useState([])
   const solicitudDiaRef = useRef(0)
-  const [eliminandoId, setEliminandoId] = useState('')
   const [configEstancia, setConfigEstancia] = useState(null)
   const [ahora, setAhora] = useState(new Date())
   const firmaRef = useRef(null)
@@ -143,42 +142,22 @@ export default function Estancia() {
       setError(err?.message || 'No fue posible cargar ese día.')
     }
   }
-  useEffect(() => { setConfirmandoElim(''); cargarPasado() }, [fechaVista])
+  useEffect(() => { cargarPasado() }, [fechaVista])
   // El administrador elimina cualquiera; quien registra solo los suyos que aún no pasan por Caja o cobro.
   const puedeEliminar = (e) => esAdmin || (tienePermiso(user, 'estancia.registrar') && e.registradoPor === user?.uid && !e.pagado && !e.cargado && !e.pendiente)
 
+  // Si falla, el error llega al botón de eliminar y se muestra junto a él.
   async function eliminarEstancia(e) {
-    if (eliminandoId) return
-    setEliminandoId(e.id)
-    setError('')
-    try {
-      await eliminarRegistro({ coleccion: 'estancias', id: e.id, alumno: mapaAlumnos.get(e.alumnoId), user })
-      setConfirmandoElim('')
-      await cargarRegistros()
-      await cargarPasado()
-    } catch (err) {
-      console.error(err)
-      setError(`No se pudo eliminar: ${err?.message || 'intenta nuevamente.'}`)
-    } finally {
-      setEliminandoId('')
-    }
+    await eliminarRegistro({ coleccion: 'estancias', id: e.id, alumno: mapaAlumnos.get(e.alumnoId), user })
+    await cargarRegistros()
+    await cargarPasado()
   }
 
-  const controlEliminar = (e) => {
-    if (!puedeEliminar(e)) return null
-    if (confirmandoElim !== e.id) {
-      return <button type="button" className="btn btn-outline btn-small" style={{ alignSelf: 'flex-start' }} onClick={() => setConfirmandoElim(e.id)}>🗑 Eliminar</button>
-    }
-    return (
-      <span style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
-        <strong style={{ color: 'var(--amber-500)' }}>¿Eliminar este registro?</strong>
-        <button type="button" className="btn btn-primary btn-small" disabled={Boolean(eliminandoId)} onClick={() => eliminarEstancia(e)}>
-          {eliminandoId === e.id ? 'Eliminando…' : 'Sí, eliminar'}
-        </button>
-        <button type="button" className="btn btn-outline btn-small" disabled={Boolean(eliminandoId)} onClick={() => setConfirmandoElim('')}>No</button>
-      </span>
-    )
-  }
+  const controlEliminar = (e) => (!puedeEliminar(e) ? null : (
+    <div className="registro-acciones">
+      <BotonEliminar advertencia={e.pagado ? 'Ya está PAGADO.' : e.cargado ? 'Ya está cargado.' : ''} onConfirmar={() => eliminarEstancia(e)} />
+    </div>
+  ))
 
   // Solo participan los alumnos de niveles que tienen estancia.
   const sugerencias = filtrarAlumnos(configEstancia ? alumnos.filter((a) => nivelAplicaEstancia(a.nivel, configEstancia)) : alumnos, texto)
@@ -519,7 +498,6 @@ export default function Estancia() {
                           {minutosTexto(minutosActuales)} · {preview.costo === 0 ? 'Dentro de gracia' : dineroLocal(preview.costo)}
                         </span>
                       })()}
-                      {controlEliminar(e)}
                     </div>
                     <div className="estancia-item-actions">
                       <button className="btn btn-outline" disabled={cortando === e.id} title="Detiene el tiempo ahora; la firma y el pago se completan después" onClick={() => cortarTiempo(e)}>
@@ -527,6 +505,7 @@ export default function Estancia() {
                       </button>
                       <button className="btn btn-primary" onClick={() => abrirRetiro(e)}>Dar salida</button>
                     </div>
+                    {controlEliminar(e)}
                   </div>
                 ))}
               </div>
@@ -568,7 +547,7 @@ export default function Estancia() {
             <button className="btn btn-outline btn-small" onClick={() => { cargarRegistros(); cargarPasado() }}>Actualizar</button>
           </div>
           {esAdmin && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', fontSize: '.78rem', padding: '.4rem 0' }}>
+            <div className="vista-dia">
               <span>Ver otro día (admin):</span>
               <input className="input" type="date" style={{ maxWidth: 160 }} max={hoyISO()} value={fechaVistaInput} onChange={(e) => setFechaVistaInput(e.target.value)} />
               {fechaVistaInput && <button type="button" className="btn btn-outline btn-small" onClick={() => setFechaVistaInput('')}>Hoy</button>}
@@ -592,7 +571,6 @@ export default function Estancia() {
                     ) : (
                       <span className="text-success">En estancia</span>
                     )}
-                    {controlEliminar(e)}
                   </div>
                   <div className="estancia-daily-cost">
                     {e.horaSalida ? (
@@ -617,6 +595,7 @@ export default function Estancia() {
                       </>
                     ) : <span>—</span>}
                   </div>
+                  {controlEliminar(e)}
                 </div>
               ))}
             </div>

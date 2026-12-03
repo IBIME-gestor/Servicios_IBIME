@@ -2,8 +2,8 @@ import { useState } from 'react'
 
 /**
  * Botón "🗑 Eliminar" con confirmación en dos pasos (sin pedir motivo).
- * `onConfirmar` debe devolver una promesa; si falla, se muestra el error aquí.
- * `advertencia` (opcional) se muestra en rojo durante la confirmación.
+ * `onConfirmar` debe devolver una promesa; si falla, el error se muestra aquí.
+ * `advertencia` (opcional) se resalta en la confirmación, p. ej. "Ya está PAGADO.".
  */
 export default function BotonEliminar({ onConfirmar, advertencia = '', etiqueta = '🗑 Eliminar' }) {
   const [confirmando, setConfirmando] = useState(false)
@@ -27,19 +27,17 @@ export default function BotonEliminar({ onConfirmar, advertencia = '', etiqueta 
 
   if (!confirmando) {
     return (
-      <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>
-        <button type="button" className="btn btn-outline btn-small" onClick={() => { setError(''); setConfirmando(true) }}>{etiqueta}</button>
-        {error && <small style={{ color: '#b91c1c' }}>{error}</small>}
+      <span className="eliminar-wrap">
+        <button type="button" className="btn btn-small btn-eliminar" onClick={() => { setError(''); setConfirmando(true) }}>{etiqueta}</button>
+        {error && <span className="eliminar-error">{error}</span>}
       </span>
     )
   }
   return (
-    <span style={{ display: 'inline-flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
-      <strong style={{ color: advertencia ? '#b91c1c' : 'var(--amber-500)', fontSize: '0.78rem' }}>
-        ¿Eliminar este registro?{advertencia ? ` ${advertencia}` : ''}
-      </strong>
-      <button type="button" className="btn btn-primary btn-small" disabled={ocupado} onClick={ejecutar}>{ocupado ? 'Eliminando…' : 'Sí, eliminar'}</button>
-      <button type="button" className="btn btn-outline btn-small" disabled={ocupado} onClick={() => setConfirmando(false)}>No</button>
+    <span className="confirmar-eliminar">
+      <strong>¿Eliminar este registro?{advertencia ? ` ${advertencia}` : ''}</strong>
+      <button type="button" className="btn btn-small btn-danger" disabled={ocupado} onClick={ejecutar}>{ocupado ? 'Eliminando…' : 'Sí, eliminar'}</button>
+      <button type="button" className="btn btn-small btn-outline" disabled={ocupado} onClick={() => setConfirmando(false)}>No</button>
     </span>
   )
 }
