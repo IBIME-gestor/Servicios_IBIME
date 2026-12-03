@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import {
   listarAlumnosActivos,
@@ -15,6 +15,14 @@ import { formatoFecha, formatoHora } from '../../lib/fechas'
 import CargaMasivaServicios from '../../components/CargaMasivaServicios'
 import { tienePermiso, PERMISO_ADMIN } from '../../lib/permisos'
 
+// Un <input type="date"> a medio escribir manda '' o años raros: solo se usa una fecha completa.
+const fechaDiaValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && Number(v.slice(0, 4)) >= 2000 && Number(v.slice(0, 4)) <= 2100
+const aFechaLocal = (v) => new Date(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10)))
+const hoyISO = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export default function Cafeteria() {
   const { user } = useAuth()
   const [alumnosTodos, setAlumnosTodos] = useState([])
@@ -30,6 +38,9 @@ export default function Cafeteria() {
   const [confirmandoElim, setConfirmandoElim] = useState('') // id de la captura que se está por eliminar
   const [eliminandoId, setEliminandoId] = useState('')
   const esAdmin = Boolean(user?.permisos?.includes(PERMISO_ADMIN))
+  const [fechaVistaInput, setFechaVistaInput] = useState('') // solo admin: ver y corregir otro día
+  const fechaVista = esAdmin && fechaDiaValida(fechaVistaInput) && fechaVistaInput < hoyISO() ? fechaVistaInput : ''
+  const solicitudDiaRef = useRef(0)
 
   useEffect(() => {
     listarAlumnosActivos().then(setAlumnosTodos)
@@ -41,13 +52,15 @@ export default function Cafeteria() {
 
   // Las capturas del día salen de Firestore, así que no se pierden al cambiar de módulo.
   async function cargarCapturasHoy() {
+    const solicitud = ++solicitudDiaRef.current
     try {
-      setConsumosHoy(await consumosDelDia(new Date()))
+      const lista = await consumosDelDia(fechaVista ? aFechaLocal(fechaVista) : new Date())
+      if (solicitud === solicitudDiaRef.current) setConsumosHoy(lista)
     } catch (err) {
       console.error(err)
     }
   }
-  useEffect(() => { cargarCapturasHoy() }, [])
+  useEffect(() => { setConfirmandoElim(''); cargarCapturasHoy() }, [fechaVista])
 
   const capturasHoy = useMemo(() => {
     return consumosHoy
@@ -360,13 +373,20 @@ export default function Cafeteria() {
         <aside className="card cafeteria-daily-card">
           <div className="cafeteria-daily-header">
             <div>
-              <h3 style={{ margin: 0 }}>Capturas de hoy</h3>
+              <h3 style={{ margin: 0 }}>{fechaVista ? `Capturas del ${fechaVista}` : 'Capturas de hoy'}</h3>
               <span>{capturasHoy.length} {capturasHoy.length === 1 ? 'registro' : 'registros'}</span>
             </div>
             <button type="button" className="btn btn-outline cafeteria-clear-btn" onClick={cargarCapturasHoy}>
               Actualizar
             </button>
           </div>
+          {esAdmin && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', fontSize: '.78rem', padding: '.55rem 0 .2rem' }}>
+              <span>Ver otro día (admin):</span>
+              <input className="input" type="date" style={{ maxWidth: 160 }} max={hoyISO()} value={fechaVistaInput} onChange={(e) => setFechaVistaInput(e.target.value)} />
+              {fechaVistaInput && <button type="button" className="btn btn-outline btn-small" onClick={() => setFechaVistaInput('')}>Hoy</button>}
+            </div>
+          )}
           <label style={{ display: 'flex', alignItems: 'center', gap: '.4rem', fontSize: '.78rem', padding: '.55rem 0 .2rem' }}>
             <input type="checkbox" checked={soloMias} onChange={(e) => setSoloMias(e.target.checked)} />
             Solo mis capturas
@@ -375,7 +395,7 @@ export default function Cafeteria() {
           {capturasHoy.length === 0 ? (
             <div className="cafeteria-empty-list">
               <span>📋</span>
-              <p>Todavía no hay capturas hoy.</p>
+              <p>{fechaVista ? 'No hay capturas ese día.' : 'Todavía no hay capturas hoy.'}</p>
               <small>Se guarda al presionar el botón y esta lista se conserva aunque cambies de módulo.</small>
             </div>
           ) : (

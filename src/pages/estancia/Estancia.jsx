@@ -45,6 +45,14 @@ const minutosTexto = (minutos) => {
   return `${horas} h ${mins} min`
 }
 
+// Un <input type="date"> a medio escribir manda '' o años raros: solo se usa una fecha completa.
+const fechaDiaValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && Number(v.slice(0, 4)) >= 2000 && Number(v.slice(0, 4)) <= 2100
+const aFechaLocal = (v) => new Date(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10)))
+const hoyISO = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export default function Estancia() {
   const { user } = useAuth()
   const [alumnosTodos, setAlumnosTodos] = useState([])
@@ -74,6 +82,9 @@ export default function Estancia() {
   const [mostrarCargaMasiva, setMostrarCargaMasiva] = useState(false)
   const [error, setError] = useState('')
   const [confirmandoElim, setConfirmandoElim] = useState('') // id de la estancia que se está por eliminar
+  const [fechaVistaInput, setFechaVistaInput] = useState('') // solo admin: ver y corregir otro día
+  const [registrosPasados, setRegistrosPasados] = useState([])
+  const solicitudDiaRef = useRef(0)
   const [eliminandoId, setEliminandoId] = useState('')
   const [configEstancia, setConfigEstancia] = useState(null)
   const [ahora, setAhora] = useState(new Date())
@@ -116,6 +127,22 @@ export default function Estancia() {
   const infoAlumno = (e) => descripcionAlumno(mapaAlumnos.get(e.alumnoId), { matricula: false }) || e.alumnoGrupo || ''
   const puedeCorte = tienePermiso(user, 'estancia.corte')
   const esAdmin = Boolean(user?.permisos?.includes(PERMISO_ADMIN))
+  const fechaVista = esAdmin && fechaDiaValida(fechaVistaInput) && fechaVistaInput < hoyISO() ? fechaVistaInput : ''
+  const verPasado = Boolean(fechaVista)
+  const listaRegistro = verPasado ? delPlantel(registrosPasados) : registrosVisibles
+
+  async function cargarPasado() {
+    if (!fechaVista) { setRegistrosPasados([]); return }
+    const solicitud = ++solicitudDiaRef.current
+    try {
+      const lista = await estanciasDelDia(aFechaLocal(fechaVista))
+      if (solicitud === solicitudDiaRef.current) setRegistrosPasados(lista)
+    } catch (err) {
+      console.error(err)
+      setError(err?.message || 'No fue posible cargar ese día.')
+    }
+  }
+  useEffect(() => { setConfirmandoElim(''); cargarPasado() }, [fechaVista])
   // El administrador elimina cualquiera; quien registra solo los suyos que aún no pasan por Caja o cobro.
   const puedeEliminar = (e) => esAdmin || (tienePermiso(user, 'estancia.registrar') && e.registradoPor === user?.uid && !e.pagado && !e.cargado && !e.pendiente)
 
@@ -127,6 +154,7 @@ export default function Estancia() {
       await eliminarRegistro({ coleccion: 'estancias', id: e.id, alumno: mapaAlumnos.get(e.alumnoId), user })
       setConfirmandoElim('')
       await cargarRegistros()
+      await cargarPasado()
     } catch (err) {
       console.error(err)
       setError(`No se pudo eliminar: ${err?.message || 'intenta nuevamente.'}`)
@@ -535,15 +563,23 @@ export default function Estancia() {
 
         <aside className="card estancia-daily-card">
           <div className="section-heading">
-            <div><h3 style={{ margin: 0 }}>Registro de hoy</h3><span>{registrosVisibles.length} movimientos</span></div>
-            <button className="btn btn-outline btn-small" onClick={() => cargarRegistros()}>Actualizar</button>
+            <div><h3 style={{ margin: 0 }}>{verPasado ? `Registro del ${fechaVista}` : 'Registro de hoy'}</h3><span>{listaRegistro.length} movimientos</span></div>
+            <button className="btn btn-outline btn-small" onClick={() => { cargarRegistros(); cargarPasado() }}>Actualizar</button>
           </div>
+          {esAdmin && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', flexWrap: 'wrap', fontSize: '.78rem', padding: '.4rem 0' }}>
+              <span>Ver otro día (admin):</span>
+              <input className="input" type="date" style={{ maxWidth: 160 }} max={hoyISO()} value={fechaVistaInput} onChange={(e) => setFechaVistaInput(e.target.value)} />
+              {fechaVistaInput && <button type="button" className="btn btn-outline btn-small" onClick={() => setFechaVistaInput('')}>Hoy</button>}
+              {verPasado && <small>Vista de corrección: aquí solo se puede eliminar; para cobrar usa Caja.</small>}
+            </div>
+          )}
 
-          {registrosVisibles.length === 0 ? (
-            <div className="daily-empty"><span>🏫</span><p>Aquí aparecerán las entradas y salidas del día.</p></div>
+          {listaRegistro.length === 0 ? (
+            <div className="daily-empty"><span>🏫</span><p>{verPasado ? 'No hay registros ese día.' : 'Aquí aparecerán las entradas y salidas del día.'}</p></div>
           ) : (
             <div className="estancia-daily-list">
-              {registrosVisibles.map((e) => (
+              {listaRegistro.map((e) => (
                 <div key={e.id} className="estancia-daily-item">
                   <div className={`estancia-daily-badge ${e.horaSalida ? (!e.pagado && !e.pendiente ? 'alert' : 'closed') : 'open'}`}>{e.horaSalida ? (!e.pagado && !e.pendiente ? '!' : '✓') : '→'}</div>
                   <div className="estancia-daily-info">
@@ -565,6 +601,8 @@ export default function Estancia() {
                           <span className="status-pill status-paid">
                             {e.ajusteAcuerdo ? '✓ Ajuste acuerdo' : `✓ Pagado${describirPago(e) ? ` · ${describirPago(e)}` : ''}`}
                           </span>
+                        ) : verPasado ? (
+                          <span className="status-pill status-pending">Sin cobrar</span>
                         ) : e.retiroPendiente ? (
                           <button className="btn btn-primary btn-small" onClick={() => abrirRetiro(e)}>Completar</button>
                         ) : (

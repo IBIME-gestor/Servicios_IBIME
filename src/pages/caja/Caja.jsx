@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   addDoc,
   collection,
@@ -59,6 +59,13 @@ function parseInputDate(value, end = false) {
   const [y, m, d] = value.split('-').map(Number)
   const date = new Date(y, m - 1, d)
   return end ? finDelDia(date) : inicioDelDia(date)
+}
+
+// Un <input type="date"> a medio escribir manda '' o años como 0002: no consultar con eso.
+function fechaValida(valor) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valor || '')) return false
+  const anio = Number(valor.slice(0, 4))
+  return anio >= 2000 && anio <= 2100 && !Number.isNaN(parseInputDate(valor).getTime())
 }
 
 function solapaRango(plan, inicio, fin) {
@@ -161,6 +168,8 @@ export default function Caja() {
   const [modulo, setModulo] = useState(null)
   const [panelResumen, setPanelResumen] = useState(null)
   const [cargando, setCargando] = useState(true)
+  const [primeraCarga, setPrimeraCarga] = useState(true) // el aviso de pantalla completa solo se usa la primera vez
+  const solicitudRef = useRef(0) // descarta respuestas viejas si se cambia de fecha rápido
   const [guardando, setGuardando] = useState('')
   const [error, setError] = useState('')
   const [mostrarMensualidad, setMostrarMensualidad] = useState(false)
@@ -178,10 +187,15 @@ export default function Caja() {
   const fin = useMemo(() => parseInputDate(fechaHasta, true), [fechaHasta])
 
   async function cargar() {
+    if (!fechaValida(fechaDesde) || !fechaValida(fechaHasta)) {
+      setError('Selecciona una fecha inicial y una final válidas.')
+      return
+    }
     if (inicio > fin) {
       setError('La fecha inicial no puede ser posterior a la fecha final.')
       return
     }
+    const solicitud = ++solicitudRef.current
     setCargando(true)
     setError('')
     try {
@@ -195,6 +209,7 @@ export default function Caja() {
         cargarPlanesRango(inicio, fin),
         tienePermiso(user, 'estancia.corte') ? listarCortesEstancia(100).catch(() => []) : Promise.resolve([]),
       ])
+      if (solicitud !== solicitudRef.current) return // llegó otra consulta más nueva
       setPlanesTodos(planesPeriodo)
       setAlumnos(filtrarPorPlantel(a, user))
       setConsumos(c)
@@ -211,13 +226,20 @@ export default function Caja() {
       }
     } catch (err) {
       console.error(err)
-      setError(err?.message || 'No fue posible cargar la información de Caja.')
+      if (solicitud === solicitudRef.current) setError(err?.message || 'No fue posible cargar la información de Caja.')
     } finally {
-      setCargando(false)
+      if (solicitud === solicitudRef.current) {
+        setCargando(false)
+        setPrimeraCarga(false)
+      }
     }
   }
 
-  useEffect(() => { cargar() }, [fechaDesde, fechaHasta])
+  // Al cambiar las fechas se espera un momento (evita consultar mientras se escribe el año).
+  useEffect(() => {
+    const espera = setTimeout(cargar, primeraCarga ? 0 : 500)
+    return () => clearTimeout(espera)
+  }, [fechaDesde, fechaHasta])
 
   const actividad = useMemo(() => {
     const mapa = new Map(alumnos.map((a) => [a.id, { ...a, cafeteria: [], estancia: [] }]))
@@ -456,7 +478,7 @@ export default function Caja() {
     }
   }
 
-  if (cargando) return <p style={{ color: 'var(--ink-muted)' }}>Cargando registro de alumnos…</p>
+  if (cargando && primeraCarga) return <p style={{ color: 'var(--ink-muted)' }}>Cargando registro de alumnos…</p>
 
   return (
     <div className="caja-page page-shell">
@@ -469,7 +491,7 @@ export default function Caja() {
           <CampoFecha label="Hasta" value={fechaHasta} onChange={setFechaHasta} />
           <button className="btn btn-outline" onClick={() => { const d = new Date(); setFechaDesde(fechaInput(d)); setFechaHasta(fechaInput(d)) }}>Hoy</button>
           <button className="btn btn-outline" onClick={() => { const d = new Date(); const day = d.getDay() || 7; const monday = new Date(d); monday.setDate(d.getDate() - day + 1); const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6); setFechaDesde(fechaInput(monday)); setFechaHasta(fechaInput(sunday)) }}>Esta semana</button>
-          <button className="btn btn-primary" onClick={cargar}>Consultar periodo</button>
+          <button className="btn btn-primary" disabled={cargando} onClick={cargar}>{cargando ? 'Consultando…' : 'Consultar periodo'}</button>
         </div>
         <div style={{ marginTop: '0.7rem', fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
           Este filtro permite consultar y trabajar cargos/pagos de días o semanas anteriores sin perder el histórico.
