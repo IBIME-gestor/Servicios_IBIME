@@ -27,7 +27,6 @@ import { obtenerConfigComedor } from '../../lib/pricingComedor'
 import { marcarDetalleCobro } from '../../lib/cobros'
 import { eliminarRegistro } from '../../lib/eliminaciones'
 import BotonEliminar from '../../components/BotonEliminar'
-import PanelConsultaRegistros from '../../components/PanelConsultaRegistros'
 import { listarPlanesComedor } from '../../lib/planesComedor'
 import { db } from '../../firebase'
 import { formatoFecha, formatoHora } from '../../lib/fechas'
@@ -654,14 +653,6 @@ export default function Caja() {
           {modulo === 'estancia' && <DetalleEstancia rows={estanciaSeleccionada} cambiarEstado={cambiarEstado} guardando={guardando} onEliminar={esAdminCaja ? eliminarDesdeCaja : null}/>} 
           </aside>
         </div>
-      )}
-
-      {esAdminCaja && (
-        <>
-          <h2 className="caja-admin-tools-title">🛠️ Herramientas de administrador</h2>
-          <PanelConsultaRegistros tipo="comedor" user={user} onEliminado={cargar} />
-          <PanelConsultaRegistros tipo="estancia" user={user} onEliminado={cargar} />
-        </>
       )}
     </div>
   )

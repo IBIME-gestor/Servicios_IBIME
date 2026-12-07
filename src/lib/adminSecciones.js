@@ -9,6 +9,7 @@ export const ADMIN_SECCIONES = [
   { id: 'pagos', label: 'Pagos', icon: '💳', permiso: 'admin.pagos' },
   { id: 'cargasMasivas', label: 'Cargas masivas', icon: '📦', permiso: 'admin.cargas_masivas' },
   { id: 'retroactiva', label: 'Carga retroactiva', icon: '⏪', permiso: 'admin.carga_retroactiva' },
+  { id: 'correccion', label: 'Consulta y corrección', icon: '🔎', permiso: 'admin' },
   { id: 'notificaciones', label: 'Notificaciones', icon: '✉️', permiso: 'admin.notificaciones' },
   { id: 'auditoria', label: 'Auditoría de eliminaciones', icon: '🗑️', permiso: 'admin.auditoria' },
   { id: 'log', label: 'Bitácora (log)', icon: '🕵️', permiso: 'admin.log' },

@@ -1,10 +1,11 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { registrarLog } from '../../lib/log'
-import { leerExcel, importarAlumnos, detectarMapeo, CAMPOS_ALUMNO } from '../../lib/excelImport'
+import { leerExcel, importarAlumnos, detectarMapeo, guardarAlumnoManual, CAMPOS_ALUMNO } from '../../lib/excelImport'
+import { obtenerCatalogoAlumnos } from '../../lib/alumnos'
 
-export default function ImportarAlumnosTab() {
+function ImportarExcel() {
   const { user } = useAuth()
   const [headers, setHeaders] = useState([])
   const [rows, setRows] = useState([])
@@ -127,6 +128,147 @@ export default function ImportarAlumnosTab() {
       )}
 
       {resultado && <p style={{ marginTop: '1rem', color: 'var(--green-600)' }}>{resultado}</p>}
+    </div>
+  )
+}
+
+const FORM_VACIO = { matricula: '', nombre: '', correoAlumno: '', correoTutor: '', plantel: '', nivel: '', grado: '', grupo: '', tutor: '', telefonoTutor: '' }
+// Al capturar varios alumnos de un mismo grupo conviene conservar estos campos.
+const CAMPOS_QUE_SE_CONSERVAN = ['plantel', 'nivel', 'grado', 'grupo']
+
+function AltaManual() {
+  const { user } = useAuth()
+  const [form, setForm] = useState(FORM_VACIO)
+  const [catalogo, setCatalogo] = useState(null)
+  const [guardando, setGuardando] = useState(false)
+  const [existente, setExistente] = useState(null) // alumno que ya existe, pendiente de confirmar
+  const [error, setError] = useState('')
+  const [recientes, setRecientes] = useState([])
+
+  useEffect(() => {
+    let vivo = true
+    obtenerCatalogoAlumnos().then((c) => { if (vivo) setCatalogo(c) }).catch(() => {})
+    return () => { vivo = false }
+  }, [])
+
+  const set = (clave, valor) => { setForm((f) => ({ ...f, [clave]: valor })); setExistente(null) }
+  const opciones = (clave) => (catalogo?.[clave] || [])
+
+  async function guardar(actualizar = false) {
+    setGuardando(true)
+    setError('')
+    try {
+      const { existe, alumno } = await guardarAlumnoManual(form, { soloSiNuevo: !actualizar })
+      if (existe && !actualizar) {
+        setExistente(alumno)
+        return
+      }
+      registrarLog({
+        user, accion: actualizar ? 'admin.alumno_manual_actualizar' : 'admin.alumno_manual_alta', modulo: 'admin',
+        entidad: 'alumnos', entidadId: alumno.id, alumno: { id: alumno.id, nombre: alumno.nombre, matricula: alumno.matricula, plantel: alumno.plantel, nivel: alumno.nivel },
+      })
+      setRecientes((r) => [{ ...alumno, _actualizado: actualizar }, ...r].slice(0, 10))
+      setExistente(null)
+      setForm((f) => Object.fromEntries(Object.keys(FORM_VACIO).map((k) => [k, CAMPOS_QUE_SE_CONSERVAN.includes(k) ? f[k] : ''])))
+      obtenerCatalogoAlumnos().then(setCatalogo).catch(() => {})
+    } catch (err) {
+      console.error(err)
+      setError(err?.message || 'No se pudo guardar al alumno.')
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  const sugeridas = { plantel: 'planteles', nivel: 'niveles', grado: 'grados', grupo: 'grupos' }
+  const faltan = CAMPOS_ALUMNO.filter((c) => c.requerido && !String(form[c.clave] || '').trim())
+
+  return (
+    <div style={{ maxWidth: 680 }}>
+      <h3 style={{ marginTop: 0 }}>Agregar alumno manualmente</h3>
+      <p style={{ color: 'var(--ink-muted)', fontSize: '0.9rem' }}>
+        Captura uno o varios alumnos sin subir el Excel completo. Después de guardar se conservan plantel, nivel, grado y grupo para que captures al siguiente del mismo grupo.
+        Si la matrícula ya existe se te avisa antes de actualizar sus datos.
+      </p>
+
+      <form
+        className="card"
+        style={{ padding: '1.25rem', marginBottom: '1.25rem' }}
+        onSubmit={(e) => { e.preventDefault(); if (!guardando && faltan.length === 0) guardar(false) }}
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: '0.85rem' }}>
+          {CAMPOS_ALUMNO.map((c) => (
+            <label key={c.clave} style={{ display: 'block', fontSize: '0.85rem' }}>
+              <span style={{ display: 'block', marginBottom: '0.25rem' }}>
+                {c.etiqueta} {c.requerido && <span style={{ color: 'var(--red-600)' }}>*</span>}
+              </span>
+              <input
+                className="input"
+                value={form[c.clave]}
+                list={sugeridas[c.clave] ? `alta-${c.clave}` : undefined}
+                type={c.clave.startsWith('correo') ? 'email' : 'text'}
+                onChange={(e) => set(c.clave, e.target.value)}
+              />
+              {sugeridas[c.clave] && (
+                <datalist id={`alta-${c.clave}`}>
+                  {opciones(sugeridas[c.clave]).map((v) => <option key={v} value={v} />)}
+                </datalist>
+              )}
+            </label>
+          ))}
+        </div>
+
+        {error && <div className="form-error" style={{ marginTop: '0.9rem' }}>⚠️ {error}</div>}
+
+        {existente && (
+          <div className="corr-alerta" style={{ marginTop: '0.9rem' }}>
+            <strong>La matrícula {existente.matricula} ya existe</strong> ({existente.nombre}
+            {existente.plantel ? ` · ${existente.plantel}` : ''}{existente.activo === false ? ' · estaba inactivo' : ''}).
+            ¿Quieres reemplazar sus datos con los que capturaste?
+            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.6rem' }}>
+              <button type="button" className="btn btn-small btn-primary" disabled={guardando} onClick={() => guardar(true)}>Sí, actualizar</button>
+              <button type="button" className="btn btn-small btn-outline" disabled={guardando} onClick={() => setExistente(null)}>Cancelar</button>
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: '0.6rem', marginTop: '1.1rem', flexWrap: 'wrap' }}>
+          <button className="btn btn-primary" type="submit" disabled={guardando || faltan.length > 0}>
+            {guardando ? 'Guardando…' : 'Guardar alumno'}
+          </button>
+          <button className="btn btn-outline" type="button" disabled={guardando} onClick={() => { setForm(FORM_VACIO); setExistente(null); setError('') }}>
+            Limpiar formulario
+          </button>
+        </div>
+      </form>
+
+      {recientes.length > 0 && (
+        <div className="card" style={{ padding: '1rem 1.25rem' }}>
+          <strong style={{ fontSize: '0.9rem' }}>Guardados en esta sesión</strong>
+          {recientes.map((a) => (
+            <div key={`${a.id}-${a.nombre}`} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', fontSize: '0.85rem', padding: '0.3rem 0' }}>
+              <span>✅ {a.nombre} <small style={{ color: 'var(--ink-muted)' }}>· {[a.plantel, a.nivel, [a.grado, a.grupo].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}</small></span>
+              <span style={{ color: 'var(--ink-muted)' }}>{a.matricula}{a._actualizado ? ' · actualizado' : ''}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function ImportarAlumnosTab() {
+  const [modo, setModo] = useState('manual') // 'manual' | 'excel'
+  return (
+    <div>
+      <div className="consulta-rapidos" style={{ marginTop: 0, marginBottom: '1rem' }}>
+        <button type="button" className={`corr-opcion${modo === 'manual' ? ' activa' : ''}`} style={{ minWidth: 190 }} onClick={() => setModo('manual')}>
+          <strong>✍️ Alta manual</strong><span>Uno por uno, sin Excel</span>
+        </button>
+        <button type="button" className={`corr-opcion${modo === 'excel' ? ' activa' : ''}`} style={{ minWidth: 190 }} onClick={() => setModo('excel')}>
+          <strong>📥 Desde Excel</strong><span>Carga masiva de la base</span>
+        </button>
+      </div>
+      {modo === 'manual' ? <AltaManual /> : <ImportarExcel />}
     </div>
   )
 }

@@ -27,7 +27,6 @@ import {
 import { tienePermiso, PERMISO_ADMIN } from '../../lib/permisos'
 import { eliminarRegistro } from '../../lib/eliminaciones'
 import BotonEliminar from '../../components/BotonEliminar'
-import PanelConsultaRegistros from '../../components/PanelConsultaRegistros'
 import CargaMasivaServicios from '../../components/CargaMasivaServicios'
 import { formatoFecha, formatoHora } from '../../lib/fechas'
 import { calcularCostoEstancia, calcularMinutosEstancia, configParaEstancia, nivelAplicaEstancia, obtenerConfigEstancia } from '../../lib/pricing'
@@ -779,7 +778,6 @@ export default function Estancia() {
         </div>
       )}
 
-      {esAdmin && <PanelConsultaRegistros tipo="estancia" user={user} />}
     </div>
   )
 }

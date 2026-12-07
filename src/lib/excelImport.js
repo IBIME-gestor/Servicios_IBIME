@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx'
-import { writeBatch, doc, collection } from 'firebase/firestore'
+import { writeBatch, doc, collection, getDoc, setDoc } from 'firebase/firestore'
 import { db } from '../firebase'
 import { normalizar, guardarCatalogoAlumnos } from './alumnos'
 
@@ -114,4 +114,46 @@ export async function importarAlumnos(rows, mapeo) {
   // Valores para los filtros del directorio (así no hay que leer todos los alumnos).
   await guardarCatalogoAlumnos(catalogo)
   return importados
+}
+
+/**
+ * Alta (o actualización) de UN alumno capturado a mano, sin Excel.
+ * Usa la misma estructura que la importación: la matrícula es el id, así que si
+ * ya existe se actualizan sus datos en lugar de duplicarlo.
+ * Con `soloSiNuevo` no toca a un alumno existente y devuelve { existe: true, alumno }.
+ */
+export async function guardarAlumnoManual(datos, { soloSiNuevo = false } = {}) {
+  const limpio = (v) => String(v ?? '').trim()
+  const matricula = limpio(datos.matricula).replace(/\//g, '-')
+  if (!matricula || matricula === '.' || matricula === '..') throw new Error('Escribe una matrícula válida.')
+  if (!limpio(datos.nombre)) throw new Error('Escribe el nombre del alumno.')
+  if (!limpio(datos.plantel)) throw new Error('Escribe el plantel.')
+
+  const ref = doc(collection(db, 'alumnos'), matricula)
+  const previo = await getDoc(ref)
+  if (previo.exists() && soloSiNuevo) return { existe: true, alumno: { id: previo.id, ...previo.data() } }
+
+  const alumno = {
+    matricula,
+    nombre: limpio(datos.nombre),
+    nombreBusqueda: normalizar(limpio(datos.nombre)),
+    correoAlumno: limpio(datos.correoAlumno).toLowerCase(),
+    correoTutor: limpio(datos.correoTutor).toLowerCase(),
+    plantel: limpio(datos.plantel),
+    nivel: limpio(datos.nivel),
+    grado: limpio(datos.grado),
+    grupo: limpio(datos.grupo),
+    tutor: limpio(datos.tutor),
+    telefonoTutor: limpio(datos.telefonoTutor),
+    activo: true,
+  }
+  await setDoc(ref, alumno, { merge: true })
+  await guardarCatalogoAlumnos({
+    planteles: [alumno.plantel],
+    niveles: [alumno.nivel],
+    grados: [alumno.grado],
+    grupos: [alumno.grupo],
+    combinaciones: [{ plantel: alumno.plantel, nivel: alumno.nivel, grado: alumno.grado }],
+  })
+  return { existe: previo.exists(), alumno: { id: matricula, ...alumno } }
 }
