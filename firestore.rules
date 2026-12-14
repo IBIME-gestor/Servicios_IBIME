@@ -80,7 +80,8 @@ service cloud.firestore {
         || (tengoPermiso('estancia.dashboard') && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'cargado','pagado','pendiente','pagadoPor','fechaPagado','pagoGrupoId',
           'metodoPago','tarjeta','tarjetaTipo','ajusteAcuerdo','costoOriginal','costo',
-          'ticketEnviadoEn','saldoNotificadoEn'
+          'ticketEnviadoEn','saldoNotificadoEn',
+          'pagoDocenteId','pagoDocenteNombre','pagoDocenteNumero'
         ]))
         // El corte solo puede marcar la estancia como incluida en un corte.
         || (tengoPermiso('estancia.corte') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['corteId','corteEn']));
@@ -93,6 +94,14 @@ service cloud.firestore {
             && resource.data.get('cargado', false) != true
             && resource.data.get('pendiente', false) != true
             && existsAfter(/databases/$(database)/documents/eliminaciones/$('estancias_' + estanciaId + '_' + string(resource.data.capturadoEn.seconds()))));
+    }
+
+    // Docentes de cada plantel (nombre y número de empleado). Cualquiera con
+    // sesión los lee para elegir quién está a cargo al entrar con la cuenta
+    // compartida del plantel; solo admin.docentes (o el administrador) los edita.
+    match /docentes/{docenteId} {
+      allow read: if estaAutenticado();
+      allow write: if tengoPermiso('admin.docentes');
     }
 
     // Cortes de estancia (efectivo / Cometa entregados). Quien tenga el permiso
