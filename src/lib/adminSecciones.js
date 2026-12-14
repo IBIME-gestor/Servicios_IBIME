@@ -1,6 +1,7 @@
 // Secciones de Administración: las usa el panel (pestañas) y el menú superior (cajón).
 export const ADMIN_SECCIONES = [
   { id: 'usuarios', label: 'Usuarios y permisos', icon: '🔑', permiso: 'admin.usuarios' },
+  { id: 'docentes', label: 'Docentes', icon: '🧑‍🏫', permiso: 'admin.docentes' },
   { id: 'importar', label: 'Importar alumnos', icon: '📥', permiso: 'admin.importar' },
   { id: 'estancia', label: 'Configurar estancia', icon: '🏫', permiso: 'admin.config_estancia' },
   { id: 'comedor', label: 'Configurar comedor', icon: '🍽️', permiso: 'admin.config_comedor' },

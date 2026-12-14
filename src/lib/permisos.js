@@ -85,6 +85,12 @@ export const CATALOGO_PERMISOS = [
         descripcion: '',
       },
       {
+        clave: 'admin.docentes',
+        etiqueta: 'Gestionar docentes de los planteles',
+        descripcion:
+          'Dar de alta docentes (nombre y número de empleado) que se eligen al iniciar sesión en la cuenta compartida del plantel.',
+      },
+      {
         clave: 'admin.importar',
         etiqueta: 'Importar alumnos por Excel',
         descripcion: '',

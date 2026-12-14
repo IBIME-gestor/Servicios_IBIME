@@ -24,7 +24,7 @@ const SERVICIOS = [
 const PREF = 'ibime-menu'
 
 export default function Layout({ children }) {
-  const { user, logout } = useAuth()
+  const { user, logout, cambiarDocente } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -65,6 +65,7 @@ export default function Layout({ children }) {
             ))}
           </nav>
           <div className="ibime-sidebar-footer">
+            {user?.docente && <button className="btn" onClick={cambiarDocente}>🧑‍🏫 Cambiar docente</button>}
             <button className="btn" onClick={cambiarModo}>▤ Probar menú superior</button>
             <button className="btn" onClick={toggleTheme}>{theme === 'light' ? '🌙  Modo oscuro' : '☀️  Modo claro'}</button>
             <button className="btn" onClick={salir}>Cerrar sesión</button>
@@ -75,7 +76,7 @@ export default function Layout({ children }) {
             <RelojCDMX />
             <div className="ibime-user">
               <span className="ibime-user-name">{user?.nombre}</span>
-              <span className="ibime-role">{esAdmin ? 'Administrador' : 'Colaborador'} · {etiquetaPlantel}</span>
+              <span className="ibime-role">{esAdmin ? 'Administrador' : 'Colaborador'} · {etiquetaPlantel}{user?.docente ? ` · Atiende: ${user.docente.nombre}` : ''}</span>
             </div>
           </header>
           <main className="app-main">{children}</main>
@@ -143,9 +144,15 @@ export default function Layout({ children }) {
           <RelojCDMX />
           <Cajon
             id="usuario" abierto={abierto} setAbierto={setAbierto} derecha
-            titulo={<span className="topnav-user"><strong>{user?.nombre}</strong><small>{esAdmin ? 'Administrador' : 'Colaborador'} · {etiquetaPlantel}</small></span>}
+            titulo={<span className="topnav-user"><strong>{user?.nombre}</strong><small>{esAdmin ? 'Administrador' : 'Colaborador'} · {etiquetaPlantel}{user?.docente ? ` · Atiende: ${user.docente.nombre}` : ''}</small></span>}
             icono="👤" sinCaret={false}
           >
+            {user?.docente && (
+              <button className="cajon-item" onClick={cambiarDocente}>
+                <span className="cajon-icon">🧑‍🏫</span>
+                <span><strong>Cambiar docente</strong><small>Atiende: {user.docente.nombre}</small></span>
+              </button>
+            )}
             <button className="cajon-item" onClick={toggleTheme}>
               <span className="cajon-icon">{theme === 'light' ? '🌙' : '☀️'}</span>
               <span><strong>{theme === 'light' ? 'Modo oscuro' : 'Modo claro'}</strong></span>

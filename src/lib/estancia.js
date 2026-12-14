@@ -19,6 +19,7 @@ import { rangoSemanaActual } from './fechas'
 import { calcularCostoEstancia, calcularMinutosEstancia, configParaEstancia, horaInicioConfigurada, nivelAplicaEstancia, obtenerConfigEstancia } from './pricing'
 import { subirArchivoADrive } from './googleDrive'
 import { registrarLog } from './log'
+import { camposDocente } from './docenteActivo'
 
 /** Métodos de pago que se cobran directo en Estancia (fuera de Caja) y entran al corte. */
 export const METODOS_PAGO_ESTANCIA = {
@@ -91,6 +92,7 @@ export async function iniciarEstancia({ alumno, registradoPor, horaEntrada = nul
     retiradoPor: null,
     firmaUrl: null,
     registradoPor,
+    ...camposDocente(),
     capturadoEn: serverTimestamp(),
     retroactivo: Boolean(retroactivo),
   })
@@ -224,6 +226,8 @@ export async function finalizarEstancia({ estanciaId, retiradoPor, firmaBlob, ho
     retiradoPor,
     firmaUrl: data.firmaUrl || null,
     ...(firma || {}),
+    ...camposDocente('salida'),
+    ...camposDocente('retiro'),
     capturadoEn: data.capturadoEn || serverTimestamp(),
     retroactivo: Boolean(retroactivo || data.retroactivo),
   })
@@ -295,6 +299,7 @@ export async function cortarTiempoEstancia({ estanciaId, usuario }) {
     desgloseCosto: desglose,
     retiroPendiente: true,
     tiempoCortadoPor: usuario || 'usuario',
+    ...camposDocente('salida'),
     capturadoEn: data.capturadoEn || serverTimestamp(),
   })
   return { minutos, costo, desglose }
@@ -312,7 +317,7 @@ export async function completarSalidaEstancia({ estanciaId, retiradoPor, firmaBl
   if (!data.horaSalida) throw new Error('Esta estancia sigue abierta; usa "Dar salida".')
 
   const firma = await prepararFirma(firmaBlob, data.alumnoNombre, data.horaSalida.toDate(), estanciaId)
-  await updateDoc(ref, { retiradoPor, firmaUrl: data.firmaUrl || null, ...(firma || {}), retiroPendiente: false })
+  await updateDoc(ref, { retiradoPor, firmaUrl: data.firmaUrl || null, ...(firma || {}), ...camposDocente('retiro'), retiroPendiente: false })
   if (firma) subirFirmaPendiente(estanciaId, firma.firmaDataUrl, firma.firmaArchivo) // en segundo plano
   return { minutos: data.minutos, costo: data.costo, desglose: data.desgloseCosto || '' }
 }
@@ -340,7 +345,7 @@ export async function marcarEstanciaPendiente({ estanciaId, usuario }) {
   const data = snap.data()
   if (!data.horaSalida) throw new Error('Primero hay que dar salida a la estancia.')
   if (data.pagado) throw new Error('Esta estancia ya está pagada.')
-  await updateDoc(ref, { pendiente: true, pendienteDesde: serverTimestamp(), pendientePor: usuario || 'usuario' })
+  await updateDoc(ref, { pendiente: true, pendienteDesde: serverTimestamp(), pendientePor: usuario || 'usuario', ...camposDocente('pendiente') })
 }
 
 
@@ -441,6 +446,7 @@ export async function pagarEstancias({ estanciaIds, usuario, metodoPago = null, 
       cargado: true,
       pendiente: false,
       pagadoPor: usuario || 'usuario',
+      ...camposDocente('pago'),
       fechaPagado: serverTimestamp(),
       pagoGrupoId,
     }
@@ -506,6 +512,7 @@ export async function crearCorteEstancia({ estancias, usuarioEmail, usuarioNombr
     creadoEn: serverTimestamp(),
     creadoPor: usuarioEmail || 'usuario',
     creadoPorNombre: usuarioNombre || usuarioEmail || 'usuario',
+    ...camposDocente('creador'),
     plantel: plantel || '',
     cantidad: estancias.length,
     total: suma(estancias),

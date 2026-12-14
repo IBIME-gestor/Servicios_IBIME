@@ -1,6 +1,7 @@
 import { collection, doc, getDocs, orderBy, query, runTransaction, serverTimestamp, Timestamp, where } from 'firebase/firestore'
 import { db } from '../firebase'
 import { rangoSemanaActual } from './fechas'
+import { camposDocente } from './docenteActivo'
 import { obtenerConfigComedor, calcularTotalComedor } from './pricingComedor'
 
 export async function existeConsumoDelDia({ alumnoId, tipo, fechaServicio = null }) {
@@ -79,6 +80,7 @@ export async function registrarConsumo({ alumno, tipo, registradoPor, fechaServi
       fecha: Timestamp.fromDate(fecha),
       capturadoEn: serverTimestamp(),
       registradoPor,
+      ...camposDocente(),
       retroactivo: Boolean(retroactivo),
     })
     return true

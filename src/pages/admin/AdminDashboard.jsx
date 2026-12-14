@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom'
 
 import UsuariosTab from './UsuariosTab'
+import DocentesTab from './DocentesTab'
 import ImportarAlumnosTab from './ImportarAlumnosTab'
 import ConfigEstanciaTab from './ConfigEstanciaTab'
 import ConfigComedorTab from './ConfigComedorTab'
@@ -61,6 +62,8 @@ export default function AdminDashboard() {
 
       <div className="admin-content">
         {tab === 'usuarios' && <UsuariosTab />}
+
+        {tab === 'docentes' && <DocentesTab />}
 
         {tab === 'log' && <LogTab />}
 

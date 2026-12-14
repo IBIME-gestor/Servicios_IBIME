@@ -35,12 +35,12 @@ export default function LogTab() {
     if (hasta && (r.fechaDia || '') > hasta) return false
     const t = normalizar(texto)
     if (!t) return true
-    return [r.usuarioEmail, r.usuarioNombre, r.accion, r.alumnoNombre, r.alumnoMatricula, r.entidadId].some((v) => normalizar(v).includes(t))
+    return [r.usuarioEmail, r.usuarioNombre, r.docenteNombre, r.docenteNumero, r.accion, r.alumnoNombre, r.alumnoMatricula, r.entidadId].some((v) => normalizar(v).includes(t))
   })
 
   function excel() {
     const filas = filtrados.map((r) => ({
-      Fecha: fmt(r.creadoEn), Correo: r.usuarioEmail, Usuario: r.usuarioNombre, Rol: r.usuarioRol, 'Plantel usuario': r.usuarioPlantel,
+      Fecha: fmt(r.creadoEn), Correo: r.usuarioEmail, Usuario: r.usuarioNombre, Docente: r.docenteNombre, 'No. empleado': r.docenteNumero, Rol: r.usuarioRol, 'Plantel usuario': r.usuarioPlantel,
       Módulo: r.modulo, Acción: r.accion, Alumno: r.alumnoNombre, Matrícula: r.alumnoMatricula, 'Plantel alumno': r.alumnoPlantel,
       Entidad: r.entidad, 'ID registro': r.entidadId, Detalle: JSON.stringify(r.detalle || {}),
     }))
@@ -77,7 +77,7 @@ export default function LogTab() {
                 <Fragment key={r.id}>
                   <tr>
                     <td>{fmt(r.creadoEn)}</td>
-                    <td><strong>{r.usuarioEmail}</strong><small>{r.usuarioRol} · {r.usuarioPlantel || 'sin plantel'}</small></td>
+                    <td><strong>{r.usuarioEmail}</strong><small>{r.usuarioRol} · {r.usuarioPlantel || 'sin plantel'}</small>{r.docenteNombre && <small>Docente: {r.docenteNombre}</small>}</td>
                     <td>{r.modulo}</td><td>{r.accion}</td>
                     <td>{r.alumnoNombre || '—'}{r.alumnoMatricula ? <small>{r.alumnoMatricula}</small> : null}</td>
                     <td><button className="btn btn-outline btn-small" onClick={() => setAbierto(abierto === r.id ? null : r.id)}>{abierto === r.id ? '−' : '+'}</button></td>
