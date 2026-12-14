@@ -50,11 +50,11 @@ export function AuthProvider({ children }) {
   const [docentesCargadosPara, setDocentesCargadosPara] = useState(null) // clave uid|plantel ya consultada
 
   // ¿Esta cuenta opera una cuenta compartida de plantel que debe identificar al docente?
-  // Administradores y cuentas de "todos los planteles" no. Solo quien registra en estancia o cafetería.
+  // Administradores y cuentas de "todos los planteles" no. Solo quien registra en estancia (cafetería no lo pide).
   const necesitaDocente = Boolean(
     userBase && userBase.plantel && userBase.plantel !== PLANTEL_TODOS &&
     !userBase.permisos.includes(PERMISO_ADMIN) &&
-    (tienePermiso(userBase, 'estancia.registrar') || tienePermiso(userBase, 'cafeteria.registrar'))
+    tienePermiso(userBase, 'estancia.registrar')
   )
   const claveDocentes = userBase ? `${userBase.uid}|${userBase.plantel}` : null
   const cargandoDocentes = necesitaDocente && docentesCargadosPara !== claveDocentes
