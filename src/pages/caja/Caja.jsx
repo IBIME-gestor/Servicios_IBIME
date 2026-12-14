@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Portal from '../../components/Portal'
 import {
   addDoc,
   collection,
@@ -611,6 +612,7 @@ export default function Caja() {
       </div>
 
       {seleccionado && (
+        <Portal>
         <div className="caja-detail-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) { setSeleccionadoId(null); setPlanes([]); setConsumosMesPlan([]); setModulo(null) } }}>
           <aside className="card caja-detail-drawer" role="dialog" aria-modal="true">
           <div className="drawer-header">
@@ -653,6 +655,7 @@ export default function Caja() {
           {modulo === 'estancia' && <DetalleEstancia rows={estanciaSeleccionada} cambiarEstado={cambiarEstado} guardando={guardando} onEliminar={esAdminCaja ? eliminarDesdeCaja : null}/>} 
           </aside>
         </div>
+        </Portal>
       )}
     </div>
   )

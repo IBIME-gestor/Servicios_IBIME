@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Portal from '../../components/Portal'
 import { useAuth } from '../../contexts/AuthContext'
 import {
   listarAlumnosActivos,
@@ -605,6 +606,7 @@ export default function Estancia() {
       </>)}
 
       {retirando && (
+        <Portal>
         <div className="estancia-drawer-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !cargando) setRetirando(null) }}>
           <div className="card estancia-drawer" role="dialog" aria-modal="true">
             <div className="drawer-header">
@@ -658,8 +660,10 @@ export default function Estancia() {
             )}
           </div>
         </div>
+        </Portal>
       )}
       {pagando && (
+        <Portal>
         <div className="estancia-drawer-backdrop pago-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) cerrarPago() }}>
           <div className="card pago-modal" role="dialog" aria-modal="true">
             <h3 style={{ marginTop: 0 }}>¿Cómo pagó?</h3>
@@ -776,6 +780,7 @@ export default function Estancia() {
             <button className="btn btn-outline" disabled={Boolean(guardandoPago)} onClick={cerrarPago}>Cancelar</button>
           </div>
         </div>
+        </Portal>
       )}
 
     </div>

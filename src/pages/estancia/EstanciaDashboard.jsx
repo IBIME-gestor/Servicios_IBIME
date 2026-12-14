@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import Portal from '../../components/Portal'
 import { useAuth } from '../../contexts/AuthContext'
 import {
   estanciasEntreFechas,
@@ -485,6 +486,7 @@ function PagoHistoricoModal({
 }) {
   const total = grupo.total
   return (
+    <Portal>
     <div className="estancia-drawer-backdrop pago-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onCerrar() }}>
       <div className="card pago-modal" role="dialog" aria-modal="true">
         <h3 style={{ marginTop: 0 }}>Cobrar pendientes</h3>
@@ -547,5 +549,6 @@ function PagoHistoricoModal({
         <button className="btn btn-outline" disabled={guardando} onClick={onCerrar}>Cancelar</button>
       </div>
     </div>
+    </Portal>
   )
 }

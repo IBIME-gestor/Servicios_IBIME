@@ -185,8 +185,8 @@ a { color: var(--navy-500); }
 .caja-table tr.selected { background: var(--amber-100); outline: 2px solid var(--amber-500); outline-offset: -2px; }
 .caja-table td:first-child { min-width: 170px; }
 .caja-table td:first-child small { display: block; color: var(--ink-muted); font-size: .69rem; margin-top: .12rem; }
-.caja-detail-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(5,20,30,.48); backdrop-filter: blur(3px); display: flex; justify-content: flex-end; }
-.caja-detail-drawer { width: min(540px, 94vw); height: 100%; border-radius: 18px 0 0 18px; padding: 1.2rem; min-width: 0; overflow-y: auto; box-shadow: -16px 0 45px rgba(0,0,0,.2); animation: cajaDrawerIn .18s ease-out; }
+.caja-detail-overlay { position: fixed; inset: 0; z-index: 100; overscroll-behavior: contain; background: rgba(5,20,30,.48); backdrop-filter: blur(3px); display: flex; justify-content: flex-end; }
+.caja-detail-drawer { width: min(540px, 94vw); height: 100vh; height: 100dvh; max-height: 100dvh; border-radius: 18px 0 0 18px; padding: 1.2rem; min-width: 0; overflow-y: auto; overscroll-behavior: contain; box-shadow: -16px 0 45px rgba(0,0,0,.2); animation: cajaDrawerIn .18s ease-out; }
 @keyframes cajaDrawerIn { from { transform: translateX(24px); opacity: .7; } to { transform: translateX(0); opacity: 1; } }
 .caja-module-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; margin-top: 1rem; }
 .caja-mini-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; margin-top: .8rem; }
@@ -226,9 +226,9 @@ a { color: var(--navy-500); }
 .daily-empty { text-align: center; padding: 2rem .5rem; color: var(--ink-muted); }
 .daily-empty span { font-size: 1.6rem; }
 .daily-empty p { font-size: .84rem; margin-bottom: 0; }
-.estancia-drawer-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(5,20,30,.45); display: flex; justify-content: flex-end; backdrop-filter: blur(2px); }
+.estancia-drawer-backdrop { position: fixed; inset: 0; z-index: 100; overscroll-behavior: contain; background: rgba(5,20,30,.45); display: flex; justify-content: flex-end; backdrop-filter: blur(2px); }
 .estancia-search-card h3, .estancia-active-card h3 { font-size: .98rem; }
-.estancia-drawer { width: min(480px,100%); height: 100%; border-radius: 16px 0 0 16px; overflow-y: auto; padding: 1.35rem; box-shadow: -12px 0 35px rgba(0,0,0,.15); }
+.estancia-drawer { width: min(480px,100%); height: 100vh; height: 100dvh; max-height: 100dvh; overscroll-behavior: contain; border-radius: 16px 0 0 16px; overflow-y: auto; padding: 1.35rem; box-shadow: -12px 0 35px rgba(0,0,0,.15); }
 .drawer-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .8rem; padding-bottom: .9rem; border-bottom: 1px solid var(--border); }
 .drawer-header h2 { font-size: 1.15rem; }
 .drawer-header span { display: block; color: var(--ink-muted); font-size: .76rem; margin-top: .18rem; }
@@ -319,8 +319,8 @@ a { color: var(--navy-500); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* ---- Estancia: método de pago y corte ---- */
-.pago-backdrop { z-index: 60; justify-content: center; align-items: center; }
-.pago-modal { width: min(460px, calc(100% - 2rem)); max-height: calc(100vh - 2rem); overflow-y: auto; padding: 1.35rem; }
+.pago-backdrop { z-index: 110; justify-content: center; align-items: center; }
+.pago-modal { width: min(460px, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; padding: 1.35rem; }
 .pago-opciones { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-bottom: 1rem; }
 .pago-opciones-3 { grid-template-columns: repeat(3, 1fr); gap: .55rem; }
 .pago-opcion { display: flex; flex-direction: column; align-items: center; gap: .3rem; min-height: 84px; font-size: 1rem; }
@@ -402,11 +402,11 @@ a { color: var(--navy-500); }
 
 /* ===== Efecto cascada ligero (aparición escalonada) ===== */
 @keyframes cascadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.app-main > * { animation: cascadeIn .38s ease both; }
+.app-main > * { animation: cascadeIn .38s ease backwards; }
 .app-main > :nth-child(2) { animation-delay: .05s; } .app-main > :nth-child(3) { animation-delay: .10s; }
 .app-main > :nth-child(4) { animation-delay: .15s; } .app-main > :nth-child(5) { animation-delay: .20s; }
 .app-main > :nth-child(n+6) { animation-delay: .25s; }
-.page-shell > *, .caja-kpis > *, .caja-summary-list > *, .cafeteria-daily-list > *, .estancia-daily-list > *, .estancia-active-list > *, .admin-tabs > *, .caja-table tbody > tr, .estancia-layout > *, .cafeteria-layout > * { animation: cascadeIn .32s ease both; }
+.page-shell > *, .caja-kpis > *, .caja-summary-list > *, .cafeteria-daily-list > *, .estancia-daily-list > *, .estancia-active-list > *, .admin-tabs > *, .caja-table tbody > tr, .estancia-layout > *, .cafeteria-layout > * { animation: cascadeIn .32s ease backwards; }
 :is(.page-shell, .caja-kpis, .caja-summary-list, .cafeteria-daily-list, .estancia-daily-list, .estancia-active-list, .admin-tabs, .caja-table tbody, .estancia-layout, .cafeteria-layout) > :nth-child(1) { animation-delay: .02s; }
 :is(.page-shell, .caja-kpis, .caja-summary-list, .cafeteria-daily-list, .estancia-daily-list, .estancia-active-list, .admin-tabs, .caja-table tbody, .estancia-layout, .cafeteria-layout) > :nth-child(2) { animation-delay: .06s; }
 :is(.page-shell, .caja-kpis, .caja-summary-list, .cafeteria-daily-list, .estancia-daily-list, .estancia-active-list, .admin-tabs, .caja-table tbody, .estancia-layout, .cafeteria-layout) > :nth-child(3) { animation-delay: .10s; }
@@ -650,3 +650,7 @@ a { color: var(--navy-500); }
 .corr-dia em { font-style: normal; color: var(--ink-muted); }
 .corr-dia button { border: 0; background: transparent; color: var(--ink-muted); font-size: .7rem; text-decoration: underline; cursor: pointer; }
 .corr-dia.off { opacity: .5; }
+
+/* ===== Paneles laterales: encabezado fijo, scroll solo interno ===== */
+.caja-detail-drawer > .drawer-header { position: sticky; top: -1.2rem; z-index: 2; margin: -1.2rem -1.2rem 0; padding: 1.2rem 1.2rem .9rem; background: var(--surface); }
+.estancia-drawer > .drawer-header { position: sticky; top: -1.35rem; z-index: 2; margin: -1.35rem -1.35rem 0; padding: 1.35rem 1.35rem .9rem; background: var(--surface); }
