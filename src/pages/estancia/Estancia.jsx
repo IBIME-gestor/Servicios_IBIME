@@ -36,6 +36,8 @@ import CorteEstancia from './CorteEstancia'
 import EstanciaDashboard from './EstanciaDashboard'
 import { registrarLog } from '../../lib/log'
 import { notificarTicketPago, notificarSaldoPendiente } from '../../lib/notificacionesAuto'
+import { useSoloRegistro } from '../../lib/useSoloRegistro'
+import { fechaDiaValida, aFechaLocal, hoyISO } from '../../lib/formato'
 
 const dineroLocal = (n) => `$${Number(n || 0).toFixed(2)}`
 
@@ -48,14 +50,9 @@ const minutosTexto = (minutos) => {
 }
 
 // Un <input type="date"> a medio escribir manda '' o años raros: solo se usa una fecha completa.
-const fechaDiaValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && Number(v.slice(0, 4)) >= 2000 && Number(v.slice(0, 4)) <= 2100
-const aFechaLocal = (v) => new Date(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10)))
-const hoyISO = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 
 export default function Estancia() {
+  const soloRegistro = useSoloRegistro()
   const { user } = useAuth()
   const [alumnosTodos, setAlumnosTodos] = useState([])
   const [vista, setVista] = useState(() => tienePermiso(user, 'estancia.dashboard') ? 'dashboard' : 'operacion') // 'dashboard' | 'operacion' | 'corte' | 'pendientes'
@@ -120,9 +117,9 @@ export default function Estancia() {
       .filter((e) => e.horaSalida && !e.pagado && !e.pendiente)
       .forEach((e) => mapa.set(e.id, { ...mapa.get(e.id), ...e }))
     return Array.from(mapa.values())
-      .filter((e) => !e.pagado && e.horaSalida)
+      .filter((e) => !e.pagado && e.horaSalida && (!soloRegistro || e.retiroPendiente))
       .sort((a, b) => (a.horaSalida?.getTime() || 0) - (b.horaSalida?.getTime() || 0))
-  }, [retirosPendientes, registrosHoy])
+  }, [retirosPendientes, registrosHoy, soloRegistro])
   const porCobrarVisibles = delPlantel(porCobrar)
   const infoAlumno = (e) => descripcionAlumno(mapaAlumnos.get(e.alumnoId), { matricula: false }) || e.alumnoGrupo || ''
   const puedeCorte = tienePermiso(user, 'estancia.corte')
@@ -234,6 +231,7 @@ export default function Estancia() {
   }
 
   function abrirPago(estancia) {
+    if (soloRegistro) return
     setAjusteAcuerdo(false)
     setMetodoTarjeta(false)
     setTarjeta({ tipo: '', banco: '', ultimos4: '', titular: '' })
@@ -513,22 +511,22 @@ export default function Estancia() {
 
             {porCobrarVisibles.length > 0 && (
               <div className="estancia-porcobrar">
-                <div className="estancia-porcobrar-title">⚠️ Estancia terminada · pendiente de cobro ({porCobrarVisibles.length})</div>
+                <div className="estancia-porcobrar-title">⚠️ {soloRegistro ? 'Falta firma de retiro' : 'Estancia terminada · pendiente de cobro'} ({porCobrarVisibles.length})</div>
                 <div className="estancia-active-list">
                   {porCobrarVisibles.map((e) => (
                     <div key={e.id} className="estancia-active-item estancia-alert-item">
-                      <div className="estancia-alert-icon" aria-label="Pendiente de cobro">!</div>
+                      <div className="estancia-alert-icon" aria-label={soloRegistro ? 'Falta firma' : 'Pendiente de cobro'}>!</div>
                       <div className="estancia-item-main">
                         <strong>{e.alumnoNombre}</strong>
                         {infoAlumno(e) && <span>{infoAlumno(e)}</span>}
                         <span>{formatoHora(e.horaEntrada)} → {formatoHora(e.horaSalida)} · {minutosTexto(e.minutos)} · <strong>{dineroLocal(e.costo)}</strong></span>
                         <span className="estancia-alert-text">
-                          {e.retiroPendiente ? 'Tiempo detenido. Falta firma de retiro y pago.' : 'La estancia terminó. Falta el pago.'}
+                          {soloRegistro ? 'Tiempo detenido. Falta firma de retiro.' : e.retiroPendiente ? 'Tiempo detenido. Falta firma de retiro y pago.' : 'La estancia terminó. Falta el pago.'}
                         </span>
                       </div>
                       <div className="estancia-item-actions">
                         {e.retiroPendiente ? (
-                          <button className="btn btn-primary" onClick={() => abrirRetiro(e)}>Completar y cobrar</button>
+                          <button className="btn btn-primary" onClick={() => abrirRetiro(e)}>{soloRegistro ? 'Completar salida' : 'Completar y cobrar'}</button>
                         ) : (
                           <button className="btn btn-primary" onClick={() => abrirPago(e)}>Pagar</button>
                         )}
@@ -561,7 +559,7 @@ export default function Estancia() {
             <div className="estancia-daily-list">
               {listaRegistro.map((e) => (
                 <div key={e.id} className="estancia-daily-item">
-                  <div className={`estancia-daily-badge ${e.horaSalida ? (!e.pagado && !e.pendiente ? 'alert' : 'closed') : 'open'}`}>{e.horaSalida ? (!e.pagado && !e.pendiente ? '!' : '✓') : '→'}</div>
+                  <div className={`estancia-daily-badge ${e.horaSalida ? ((soloRegistro ? e.retiroPendiente : !e.pagado && !e.pendiente) ? 'alert' : 'closed') : 'open'}`}>{e.horaSalida ? ((soloRegistro ? e.retiroPendiente : !e.pagado && !e.pendiente) ? '!' : '✓') : '→'}</div>
                   <div className="estancia-daily-info">
                     <strong>{e.alumnoNombre}</strong>
                     {infoAlumno(e) && <span>{infoAlumno(e)}</span>}
@@ -580,6 +578,8 @@ export default function Estancia() {
                           <span className="status-pill status-paid">
                             {e.ajusteAcuerdo ? '✓ Ajuste acuerdo' : `✓ Pagado${describirPago(e) ? ` · ${describirPago(e)}` : ''}`}
                           </span>
+                        ) : soloRegistro && !e.retiroPendiente ? (
+                          <span className="status-pill">Registrada</span>
                         ) : verPasado ? (
                           <span className="status-pill status-pending">Sin cobrar</span>
                         ) : e.retiroPendiente ? (
@@ -625,6 +625,8 @@ export default function Estancia() {
                     <span className="status-pill status-paid">
                       {resultado.ajusteAcuerdo ? '✓ Ajuste acuerdo registrado ($0.00)' : `✓ Pago registrado${describirPago(resultado) ? ` en ${describirPago(resultado)}` : ''} y enviado a Caja`}
                     </span>
+                  ) : soloRegistro ? (
+                    <span className="status-pill">✓ Registrada</span>
                   ) : resultado.pendiente ? (
                     <span className="status-pill status-pending">⏳ Quedó como cobro pendiente</span>
                   ) : (
@@ -652,7 +654,7 @@ export default function Estancia() {
                 <FirmaPad ref={firmaRef} onCambio={setFirmaLista} />
                 <div className="drawer-actions">
                   <button className="btn btn-primary" disabled={cargando || !nombreRetira.trim()} onClick={confirmarRetiro}>
-                    {cargando ? 'Guardando…' : retirando.horaSalida ? 'Confirmar retiro y cobrar' : 'Confirmar salida y cobro'}
+                    {cargando ? 'Guardando…' : retirando.horaSalida ? (soloRegistro ? 'Confirmar retiro' : 'Confirmar retiro y cobrar') : (soloRegistro ? 'Confirmar salida' : 'Confirmar salida y cobro')}
                   </button>
                   <button className="btn btn-outline" disabled={cargando} onClick={() => setRetirando(null)}>Cancelar</button>
                 </div>

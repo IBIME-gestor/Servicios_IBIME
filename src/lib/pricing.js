@@ -3,6 +3,7 @@ import { db } from '../firebase'
 import { normalizar } from './alumnos'
 
 export const CONFIG_ESTANCIA_DEFAULT = {
+  soloRegistro: true, // true = Estancia solo registra e informa; no cobra
   horaInicio: '14:00', // respaldo si el alumno no tiene nivel reconocido
   horaInicioPreescolar: '14:00',
   horaInicioPrimaria: '14:00',

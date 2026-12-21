@@ -18,8 +18,9 @@ import {
 import { formatoFecha, formatoHora } from '../../lib/fechas'
 import { registrarLog } from '../../lib/log'
 import { notificarTicketPago } from '../../lib/notificacionesAuto'
+import { useSoloRegistro } from '../../lib/useSoloRegistro'
+import { dinero } from '../../lib/formato'
 
-const dinero = (n) => `$${Number(n || 0).toFixed(2)}`
 const pad2 = (n) => String(n).padStart(2, '0')
 
 function rangoInicial() {
@@ -61,6 +62,7 @@ function estadoPendientes(cantidad) {
 
 export default function EstanciaDashboard({ soloPendientes = false }) {
   const { user } = useAuth()
+  const soloRegistro = useSoloRegistro()
   const [rango, setRango] = useState(rangoInicial)
   const [registros, setRegistros] = useState([])
   const [pendientes, setPendientes] = useState([])
@@ -235,7 +237,7 @@ export default function EstanciaDashboard({ soloPendientes = false }) {
           totalMonto={totalPendienteHistorico}
           abierto={alumnoPendienteAbierto}
           setAbierto={setAlumnoPendienteAbierto}
-          onCobrar={abrirPago}
+          onCobrar={soloRegistro ? null : abrirPago}
         />
         {pagando && (
           <PagoHistoricoModal
@@ -338,7 +340,7 @@ export default function EstanciaDashboard({ soloPendientes = false }) {
         totalMonto={totalPendienteHistorico}
         abierto={alumnoPendienteAbierto}
         setAbierto={setAlumnoPendienteAbierto}
-        onCobrar={abrirPago}
+        onCobrar={soloRegistro ? null : abrirPago}
       />
 
       {pagando && (
@@ -458,9 +460,11 @@ function PendientesHistoricos({ grupos, totalRegistros, totalMonto, abierto, set
                       <span>Total pendiente</span>
                       <strong>{dinero(grupo.total)}</strong>
                     </div>
+                    {onCobrar && (
                     <button className="btn btn-primary estancia-cobrar-todo" onClick={() => onCobrar(grupo)}>
                       💳 Cobrar {dinero(grupo.total)} · todas las pendientes
                     </button>
+                    )}
                   </div>
                 )}
               </div>

@@ -3,8 +3,8 @@ import { useAuth } from '../../contexts/AuthContext'
 import { registrarLog } from '../../lib/log'
 import { CONFIG_ESTANCIA_DEFAULT, obtenerConfigEstancia, guardarConfigEstancia, calcularCostoEstancia, clavePlantel, claveHorario, horaPropiaNivel, nivelAplicaEstancia, horaInicioConfigurada } from '../../lib/pricing'
 import { obtenerCatalogoAlumnos, reconstruirCatalogoAlumnos } from '../../lib/alumnos'
+import { dineroMXN as dinero } from '../../lib/formato'
 
-const dinero = (n) => `$${Number(n || 0).toFixed(2)} MXN`
 
 export default function ConfigEstanciaTab() {
   const { user } = useAuth()
@@ -102,6 +102,10 @@ export default function ConfigEstanciaTab() {
         <Tarifa label="Estancia mensual por 2 horas diarias" value={config.mensual2Horas} onChange={v => setConfig({ ...config, mensual2Horas: Number(v) })} />
         <Tarifa label="Estancia mensual por 3 horas diarias" value={config.mensual3Horas} onChange={v => setConfig({ ...config, mensual3Horas: Number(v) })} />
 
+        <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', margin: '0.75rem 0' }}>
+          <input type="checkbox" checked={config.soloRegistro !== false} onChange={(e) => setConfig({ ...config, soloRegistro: e.target.checked })} />
+          <span><strong>Modo solo registro</strong>: muestra tiempo e importe, sin cobrar en Estancia. Caja no cambia.</span>
+        </label>
         <button className="btn btn-primary" disabled={guardando} type="submit" style={{ width: '100%', justifyContent: 'center', marginTop: '0.5rem' }}>{guardando ? 'Guardando…' : 'Guardar configuración'}</button>
         {guardado && <p style={{ color: 'var(--green-600)', fontSize: '0.85rem', marginBottom: 0 }}>Guardado ✓</p>}
       </form>

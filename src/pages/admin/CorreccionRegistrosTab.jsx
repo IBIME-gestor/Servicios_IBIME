@@ -7,6 +7,7 @@ import { filtrarAlumnos, listarAlumnosActivos, normalizar, plantelesDe } from '.
 import { eliminarRegistro } from '../../lib/eliminaciones'
 import { registrarLog } from '../../lib/log'
 import BotonEliminar from '../../components/BotonEliminar'
+import { dinero } from '../../lib/formato'
 
 const LIMITE = 3000
 const pad = (n) => String(n).padStart(2, '0')
@@ -23,7 +24,6 @@ const fmtDia = (iso) => {
   const d = aLocal(iso)
   return d.toLocaleDateString('es-MX', { weekday: 'short', day: '2-digit', month: 'short' })
 }
-const dinero = (n) => `$${Number(n || 0).toFixed(2)}`
 
 async function consultarRango(coleccion, inicio, fin) {
   const campo = coleccion === 'consumos' ? 'fecha' : 'horaEntrada'

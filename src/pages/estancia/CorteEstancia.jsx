@@ -11,8 +11,8 @@ import {
   listarCortesEstancia,
 } from '../../lib/estancia'
 import { formatoFecha, formatoHora } from '../../lib/fechas'
+import { dinero } from '../../lib/formato'
 
-const dinero = (n) => `$${Number(n || 0).toFixed(2)}`
 const fechaCompleta = (d) => (d ? `${formatoFecha(d)} · ${formatoHora(d)}` : '—')
 
 function descargarExcel({ nombreArchivo, filas, totales }) {

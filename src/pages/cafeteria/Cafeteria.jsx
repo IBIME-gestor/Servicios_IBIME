@@ -15,14 +15,9 @@ import { registrarLog } from '../../lib/log'
 import { formatoFecha, formatoHora } from '../../lib/fechas'
 import CargaMasivaServicios from '../../components/CargaMasivaServicios'
 import { tienePermiso, PERMISO_ADMIN } from '../../lib/permisos'
+import { fechaDiaValida, aFechaLocal, hoyISO } from '../../lib/formato'
 
 // Un <input type="date"> a medio escribir manda '' o años raros: solo se usa una fecha completa.
-const fechaDiaValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && Number(v.slice(0, 4)) >= 2000 && Number(v.slice(0, 4)) <= 2100
-const aFechaLocal = (v) => new Date(Number(v.slice(0, 4)), Number(v.slice(5, 7)) - 1, Number(v.slice(8, 10)))
-const hoyISO = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 
 export default function Cafeteria() {
   const { user } = useAuth()

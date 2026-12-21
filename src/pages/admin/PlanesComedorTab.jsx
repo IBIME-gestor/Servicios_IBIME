@@ -8,6 +8,7 @@ import {
   cambiarActivoPlanComedor,
   eliminarPlanComedor,
 } from '../../lib/planesComedor'
+import { dineroMXN as dinero } from '../../lib/formato'
 
 const VACIO = {
   nombre: '',
@@ -17,7 +18,6 @@ const VACIO = {
   activo: true,
 }
 
-const dinero = (n) => `$${Number(n || 0).toFixed(2)} MXN`
 
 export default function PlanesComedorTab() {
   const { user } = useAuth()

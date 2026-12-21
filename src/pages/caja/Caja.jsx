@@ -35,8 +35,8 @@ import { obtenerCalendario, contarDiasHabiles, esDiaHabil, rangoMes, fechaISO } 
 import { tienePermiso, PERMISO_ADMIN } from '../../lib/permisos'
 import { registrarLog } from '../../lib/log'
 import CargaMasivaServicios from '../../components/CargaMasivaServicios'
+import { dineroMXN as dinero } from '../../lib/formato'
 
-const dinero = (n) => `$${Number(n || 0).toFixed(2)} MXN`
 
 function inicioDelDia(date) {
   const d = new Date(date)
@@ -326,17 +326,15 @@ export default function Caja() {
     return consumo.tipo === 'desayuno' ? planDesayunoActivo : planComidaActivo
   }
 
-  const costoConsumo = (c) => Number(c.costo) || (c.tipo === 'desayuno' ? Number(configComedor?.precioDesayuno || 0) : Number(configComedor?.precioComida || 0))
-
   const consumosIndividuales = cafeteriaSeleccionada.filter((c) => !estaCubiertoPorMensualidad(c))
-  const totalIndividualComedor = consumosIndividuales.reduce((s, c) => s + costoConsumo(c), 0)
+  const totalIndividualComedor = consumosIndividuales.reduce((s, c) => s + costoConsumoLocal(c, configComedor), 0)
   const totalMensualidades = [...planesDesayuno, ...planesComida].reduce((s, p) => s + Number(p.montoAjustado ?? p.monto ?? 0), 0)
   const totalEstancia = estanciaSeleccionada.reduce((s, e) => s + (Number(e.costo) || 0), 0)
   const totalCafeteria = totalIndividualComedor + totalMensualidades
   const totalEsperado = totalCafeteria + totalEstancia
 
-  const cargadoIndividual = consumosIndividuales.filter((c) => c.cargado).reduce((s, c) => s + costoConsumo(c), 0) + estanciaSeleccionada.filter((e) => e.cargado).reduce((s, e) => s + Number(e.costo || 0), 0)
-  const pagadoIndividual = consumosIndividuales.filter((c) => c.pagado).reduce((s, c) => s + costoConsumo(c), 0) + estanciaSeleccionada.filter((e) => e.pagado).reduce((s, e) => s + Number(e.costo || 0), 0)
+  const cargadoIndividual = consumosIndividuales.filter((c) => c.cargado).reduce((s, c) => s + costoConsumoLocal(c, configComedor), 0) + estanciaSeleccionada.filter((e) => e.cargado).reduce((s, e) => s + Number(e.costo || 0), 0)
+  const pagadoIndividual = consumosIndividuales.filter((c) => c.pagado).reduce((s, c) => s + costoConsumoLocal(c, configComedor), 0) + estanciaSeleccionada.filter((e) => e.pagado).reduce((s, e) => s + Number(e.costo || 0), 0)
   const cargadoMensual = [...planesDesayuno, ...planesComida].filter((p) => p.cargado).reduce((s, p) => s + Number(p.montoAjustado ?? p.monto ?? 0), 0)
   const pagadoMensual = [...planesDesayuno, ...planesComida].filter((p) => p.pagado).reduce((s, p) => s + Number(p.montoAjustado ?? p.monto ?? 0), 0)
   const totalCargado = cargadoIndividual + cargadoMensual

@@ -2,6 +2,7 @@ import { doc, getDoc, setDoc, serverTimestamp, writeBatch } from 'firebase/fires
 import { db } from '../firebase'
 import { estanciasPendientesAlumno, describirPago, TIPOS_TARJETA } from './estancia'
 import { registrarLog } from './log'
+import { dinero } from './formato'
 
 /**
  * Correos automáticos de Estancia (se envían con Google Apps Script):
@@ -141,7 +142,6 @@ export function extraerVariables(texto) {
 /* ------------------------------------------------------------------ */
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-const dinero = (n) => `$${Number(n || 0).toFixed(2)}`
 const fmtFecha = (d) => (d ? new Date(d).toLocaleDateString('es-MX', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: 'numeric' }) : '')
 const fmtHora = (d) => (d ? new Date(d).toLocaleTimeString('es-MX', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false }) : '')
 const tiempoTexto = (min) => {

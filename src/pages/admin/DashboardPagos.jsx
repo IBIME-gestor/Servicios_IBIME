@@ -4,8 +4,8 @@ import { estanciasSemanaTodas, esPagoConTarjeta } from '../../lib/estancia'
 import { obtenerConfigComedor } from '../../lib/pricingComedor'
 import { useAuth } from '../../contexts/AuthContext'
 import { listarAlumnosActivos, filtrarPorPlantel, puedeVerTodosLosPlanteles } from '../../lib/alumnos'
+import { dineroMXN as dinero } from '../../lib/formato'
 
-const dinero = n => `$${Number(n || 0).toFixed(2)} MXN`
 
 export default function DashboardPagos() {
   const { user } = useAuth()
