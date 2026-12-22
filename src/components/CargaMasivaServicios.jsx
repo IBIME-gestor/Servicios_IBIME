@@ -1,30 +1,45 @@
 import { useEffect, useMemo, useState } from 'react'
 import { listarAlumnosActivos, filtrarPorPlantel, plantelesDe, normalizar, gradoGrupo } from '../lib/alumnos'
 import { revisarLotes, ejecutarPlanLotes, deshacerLote, nuevoIdLote } from '../lib/cargaRetroactiva'
-import { obtenerConfigEstancia, nivelAplicaEstancia, horaInicioConfigurada, calcularCostoEstancia, CONFIG_ESTANCIA_DEFAULT } from '../lib/pricing'
 import { obtenerCalendario, esDiaHabil, fechaISO } from '../lib/calendario'
-import { aFechaLocal, fechaDiaValida, hoyISO, dinero } from '../lib/formato'
+import { aFechaLocal, fechaDiaValida, hoyISO } from '../lib/formato'
 import { useAuth } from '../contexts/AuthContext'
 import { registrarLog } from '../lib/log'
 import { tienePermiso } from '../lib/permisos'
+import CargaEstancia from './CargaEstancia'
 
-const BLOQUES = [30, 60, 90, 120, 150, 180]
-const textoBloque = (min) => (min < 60 ? `${min} min` : `${min / 60 % 1 ? (min / 60).toFixed(1) : min / 60} h`)
 const etiquetaDia = (iso) => aFechaLocal(iso).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })
 
 const seccion = { marginTop: '1.1rem', paddingTop: '0.9rem', borderTop: '1px solid var(--border)' }
 const titulo = { margin: '0 0 0.5rem', fontSize: '0.92rem' }
 
 /**
- * Carga masiva unificada (estancia y comedor): plantel › nivel › grado, alumnos marcados,
- * bloque de tiempo y varios días a la vez. Revisa antes de guardar y nunca toca lo existente.
- * `tipo` fija el servicio ('estancia' | 'comedor'); sin `tipo` se puede elegir.
+ * Carga masiva: estancia usa la pantalla rápida (CargaEstancia) y comedor el
+ * flujo por lotes. `tipo` fija el servicio; sin `tipo` se puede elegir.
  */
-export default function CargaMasivaServicios({ tipo = null }) {
+export default function CargaMasivaServicios({ tipo = null, onGuardado }) {
   const { user } = useAuth()
   const [servicio, setServicio] = useState(tipo || 'estancia')
+
+  return (
+    <>
+      {!tipo && (
+        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.8rem' }}>
+          {['estancia', 'comedor'].map((s) => (
+            <button key={s} type="button" className={`btn btn-small ${servicio === s ? 'btn-primary' : 'btn-outline'}`} onClick={() => setServicio(s)}>
+              {s === 'estancia' ? '🏫 Estancia' : '🍽️ Comedor'}
+            </button>
+          ))}
+        </div>
+      )}
+      {servicio === 'estancia' ? <CargaEstancia onGuardado={onGuardado} /> : <CargaComedor />}
+    </>
+  )
+}
+
+function CargaComedor() {
+  const { user } = useAuth()
   const [alumnos, setAlumnos] = useState([])
-  const [config, setConfig] = useState(CONFIG_ESTANCIA_DEFAULT)
   const [vacaciones, setVacaciones] = useState([])
 
   const [plantel, setPlantel] = useState('')
@@ -33,8 +48,6 @@ export default function CargaMasivaServicios({ tipo = null }) {
   const [texto, setTexto] = useState('')
   const [marcados, setMarcados] = useState(() => new Set())
 
-  const [minutos, setMinutos] = useState(60)
-  const [otroMin, setOtroMin] = useState('')
   const [tipoComedor, setTipoComedor] = useState('desayuno')
   const [horaComedor, setHoraComedor] = useState('08:00')
 
@@ -53,25 +66,22 @@ export default function CargaMasivaServicios({ tipo = null }) {
 
   useEffect(() => {
     let activo = true
-    Promise.all([listarAlumnosActivos(), obtenerConfigEstancia(), obtenerCalendario()])
-      .then(([lista, cfg, cal]) => {
+    Promise.all([listarAlumnosActivos(), obtenerCalendario()])
+      .then(([lista, cal]) => {
         if (!activo) return
         setAlumnos(filtrarPorPlantel(lista, user))
-        setConfig(cfg)
         setVacaciones(cal.vacaciones || [])
       })
       .catch((e) => activo && setError(e.message || 'No se pudo cargar la información.'))
     return () => { activo = false }
   }, [])
 
-  const soloRegistro = config.soloRegistro !== false
-  const esEstancia = servicio === 'estancia'
   const planteles = useMemo(() => plantelesDe(alumnos), [alumnos])
   useEffect(() => { if (planteles.length === 1) setPlantel(planteles[0]) }, [planteles])
 
   const base = useMemo(
-    () => alumnos.filter((a) => (!plantel || a.plantel === plantel) && (!esEstancia || nivelAplicaEstancia(a.nivel, config))),
-    [alumnos, plantel, esEstancia, config]
+    () => alumnos.filter((a) => !plantel || a.plantel === plantel),
+    [alumnos, plantel]
   )
   const niveles = useMemo(() => Array.from(new Set(base.map((a) => a.nivel).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es')), [base])
   const grados = useMemo(
@@ -101,7 +111,6 @@ export default function CargaMasivaServicios({ tipo = null }) {
 
   if (!tienePermiso(user, 'admin.cargas_masivas') && !tienePermiso(user, 'admin.carga_retroactiva')) return null
 
-  const minutosLote = otroMin ? Number(otroMin) : minutos
   const invalidar = () => { setPlan(null); setResultado(null); setMensaje('') }
 
   function alternar(id) {
@@ -117,19 +126,12 @@ export default function CargaMasivaServicios({ tipo = null }) {
     const elegidos = alumnos.filter((a) => marcados.has(a.id))
     if (!elegidos.length) return setError('Marca al menos un alumno.')
     if (!diasElegidos.length) return setError('Elige al menos un día (revisa las fechas Desde y Hasta).')
-    if (esEstancia) {
-      if (!(minutosLote > 0)) return setError('Indica un bloque de tiempo válido.')
-      const sinHorario = elegidos.filter((a) => !horaInicioConfigurada({ plantel: a.plantel, nivel: a.nivel, grado: a.grado }, config))
-      if (sinHorario.length) return setError(`Falta configurar el horario de inicio de estancia de ${sinHorario.length} alumno(s), por ejemplo ${sinHorario[0].nombre} (Admin › Configuración de estancia).`)
-    } else if (!/^\d{2}:\d{2}$/.test(horaComedor)) {
-      return setError('Indica la hora del servicio.')
-    }
+    if (!/^\d{2}:\d{2}$/.test(horaComedor)) return setError('Indica la hora del servicio.')
     setCola((prev) => [...prev, {
       id: `${Date.now()}_${prev.length}`,
-      servicio, alumnos: elegidos, fechas: diasElegidos,
-      minutos: esEstancia ? minutosLote : null,
-      tipo: esEstancia ? null : tipoComedor,
-      hora: esEstancia ? null : horaComedor,
+      servicio: 'comedor', alumnos: elegidos, fechas: diasElegidos,
+      tipo: tipoComedor,
+      hora: horaComedor,
       etiqueta: [plantel || 'Todos los planteles', nivel, grado].filter(Boolean).join(' › '),
     }])
     setMarcados(new Set())
@@ -149,12 +151,10 @@ export default function CargaMasivaServicios({ tipo = null }) {
     setError(''); setFase('guardando'); setProgreso([0, plan.totalCrear])
     try {
       const r = await ejecutarPlanLotes(plan, { registradoPor: user.uid, loteId, onProgreso: (h, t) => setProgreso([h, t]) })
-      for (const s of new Set(cola.map((l) => l.servicio))) {
-        registrarLog({
-          user, accion: 'carga_masiva.lote', modulo: s, entidad: s === 'estancia' ? 'estancias' : 'consumos',
-          detalle: { loteId, creados: r.creados, errores: r.errores.length, omitidos: plan.totalOmitir },
-        })
-      }
+      registrarLog({
+        user, accion: 'carga_masiva.lote', modulo: 'comedor', entidad: 'consumos',
+        detalle: { loteId, creados: r.creados, errores: r.errores.length, omitidos: plan.totalOmitir },
+      })
       setResultado({ ...r, omitidos: plan.totalOmitir, loteId })
       setUltimoLote(loteId)
       setCola([]); setPlan(null)
@@ -179,32 +179,14 @@ export default function CargaMasivaServicios({ tipo = null }) {
     }
   }
 
-  const costoBloque = (m) => calcularCostoEstancia(m, config).costo
-  const importeEstimado = plan
-    ? plan.lotes.reduce((s, r) => s + (r.lote.servicio === 'estancia' ? r.crear.length * costoBloque(r.lote.minutos) : 0), 0)
-    : 0
   const ocupado = Boolean(fase)
 
   return (
     <div className="card" style={{ padding: '1rem', borderLeft: '3px solid var(--red-600)' }}>
-      <h3 style={{ marginTop: 0 }}>📦 Carga masiva{tipo ? ` de ${esEstancia ? 'estancia' : 'comedor'}` : ''}</h3>
+      <h3 style={{ marginTop: 0 }}>📦 Carga masiva de comedor</h3>
       <p style={{ color: 'var(--ink-muted)', fontSize: '0.82rem', marginTop: 0 }}>
-        Marca alumnos, elige el bloque de tiempo y los días. Antes de guardar se revisa qué ya existe: <strong>nunca se modifica ni se duplica lo ya capturado</strong>.
-        {esEstancia && ' La entrada es la hora de inicio configurada para cada alumno y la salida se calcula con el bloque.'}
+        Marca alumnos, elige el servicio y los días. Antes de guardar se revisa qué ya existe: <strong>nunca se modifica ni se duplica lo ya capturado</strong>.
       </p>
-      {esEstancia && soloRegistro && <p style={{ fontSize: '0.8rem', margin: '0 0 0.5rem' }}>📝 Modo solo registro: se guarda tiempo e importe, sin cobrar. Caja puede marcar cargado/pagado después.</p>}
-
-      {!tipo && (
-        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.8rem' }}>
-          {['estancia', 'comedor'].map((s) => (
-            <button key={s} type="button" className={`btn btn-small ${servicio === s ? 'btn-primary' : 'btn-outline'}`} disabled={ocupado}
-              onClick={() => { setServicio(s); setMarcados(new Set()); setNivel(''); setGrado(''); invalidar() }}>
-              {s === 'estancia' ? '🏫 Estancia' : '🍽️ Comedor'}
-            </button>
-          ))}
-        </div>
-      )}
-
       <h4 style={titulo}>1 · ¿A quiénes?</h4>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: '0.6rem' }}>
         <label>Plantel
@@ -246,26 +228,14 @@ export default function CargaMasivaServicios({ tipo = null }) {
       </div>
 
       <div style={seccion}>
-        <h4 style={titulo}>2 · {esEstancia ? '¿Cuánto tiempo estuvieron?' : '¿Qué servicio?'}</h4>
-        {esEstancia ? (
-          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            {BLOQUES.map((m) => (
-              <button key={m} type="button" className={`btn btn-small ${!otroMin && minutos === m ? 'btn-primary' : 'btn-outline'}`} onClick={() => { setMinutos(m); setOtroMin('') }}>
-                {textoBloque(m)} · {dinero(costoBloque(m))}
-              </button>
-            ))}
-            <input className="input" type="number" min={5} step={5} style={{ width: 110 }} placeholder="Otro (min)" value={otroMin} onChange={(e) => setOtroMin(e.target.value)} />
-          </div>
-        ) : (
-          <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            <select className="input" style={{ width: 160 }} value={tipoComedor} onChange={(e) => { setTipoComedor(e.target.value); setHoraComedor(e.target.value === 'desayuno' ? '08:00' : '13:00') }}>
-              <option value="desayuno">Desayuno</option>
-              <option value="comida">Comida</option>
-            </select>
-            <input className="input" type="time" style={{ width: 130 }} value={horaComedor} onChange={(e) => setHoraComedor(e.target.value)} />
-          </div>
-        )}
-        {esEstancia && <small style={{ color: 'var(--ink-muted)' }}>El importe sale de tus tarifas actuales{config.minutosGracia ? ` (con ${config.minutosGracia} min de gracia)` : ''}.</small>}
+        <h4 style={titulo}>2 · ¿Qué servicio?</h4>
+        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <select className="input" style={{ width: 160 }} value={tipoComedor} onChange={(e) => { setTipoComedor(e.target.value); setHoraComedor(e.target.value === 'desayuno' ? '08:00' : '13:00') }}>
+            <option value="desayuno">Desayuno</option>
+            <option value="comida">Comida</option>
+          </select>
+          <input className="input" type="time" style={{ width: 130 }} value={horaComedor} onChange={(e) => setHoraComedor(e.target.value)} />
+        </div>
       </div>
 
       <div style={seccion}>
@@ -297,7 +267,7 @@ export default function CargaMasivaServicios({ tipo = null }) {
           {cola.map((l) => (
             <div key={l.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', padding: '0.4rem 0', borderBottom: '1px solid var(--border)', fontSize: '0.85rem' }}>
               <span>
-                <strong>{l.servicio === 'estancia' ? `Estancia ${textoBloque(l.minutos)}` : `${l.tipo === 'desayuno' ? 'Desayuno' : 'Comida'} ${l.hora}`}</strong> · {l.etiqueta}<br />
+                <strong>{l.tipo === 'desayuno' ? 'Desayuno' : 'Comida'} {l.hora}</strong> · {l.etiqueta}<br />
                 {l.alumnos.length} alumno(s) × {l.fechas.length} día(s) = {l.alumnos.length * l.fechas.length} registro(s)
                 <small style={{ color: 'var(--ink-muted)' }}> · {etiquetaDia(l.fechas[0])} → {etiquetaDia(l.fechas[l.fechas.length - 1])}</small>
               </span>
@@ -313,7 +283,6 @@ export default function CargaMasivaServicios({ tipo = null }) {
           {plan && (
             <div style={{ marginTop: '0.7rem', padding: '0.7rem', background: 'var(--surface-sunken)', borderRadius: 8, fontSize: '0.85rem' }}>
               Se crearán <strong>{plan.totalCrear}</strong> registro(s); <strong>{plan.totalOmitir}</strong> se omiten porque ya existen o se repiten en la carga.
-              {importeEstimado > 0 && <> Importe estimado de estancia: <strong>{dinero(importeEstimado)}</strong>{soloRegistro ? ' (solo informativo)' : ''}.</>}
             </div>
           )}
         </div>

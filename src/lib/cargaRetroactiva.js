@@ -8,11 +8,13 @@ import {
   where,
   deleteDoc,
   doc,
+  writeBatch,
 } from 'firebase/firestore'
 import { db } from '../firebase'
 import { registrarConsumo } from './consumos'
 import { iniciarEstancia, finalizarEstancia } from './estancia'
-import { obtenerConfigEstancia, horaInicioConfigurada } from './pricing'
+import { obtenerConfigEstancia, horaInicioConfigurada, nivelAplicaEstancia, calcularCostoEstancia } from './pricing'
+import { camposDocente } from './docenteActivo'
 import { aFechaLocal } from './formato'
 
 function limitesDelDia(fecha) {
@@ -237,4 +239,73 @@ export async function deshacerLote(loteId) {
     }
   }
   return { eliminados, conservados }
+}
+
+/* ------------------------------------------------------------------ */
+/* Carga rápida de estancia: el registro se crea ya cerrado            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * items: [{ alumno, iso: 'AAAA-MM-DD', minutos }]. Cada estancia se escribe
+ * completa (entrada y salida) en bloques de 400, sin lecturas por alumno.
+ * Antes de escribir se consulta una vez cada día y se omite lo que ya exista.
+ */
+export async function crearEstanciasRapido({ items, config, registradoPor, loteId }) {
+  const dias = Array.from(new Set(items.map((x) => x.iso)))
+  const previos = new Map(await Promise.all(dias.map(async (iso) =>
+    [iso, new Set((await estanciasDelDia(aFechaLocal(iso))).map((e) => e.alumnoId))])))
+
+  const nuevos = []
+  let omitidos = 0
+  for (const { alumno, iso, minutos } of items) {
+    if (previos.get(iso).has(alumno.id)) { omitidos += 1; continue }
+    previos.get(iso).add(alumno.id)
+    const inicio = horaInicioConfigurada({ plantel: alumno.plantel, nivel: alumno.nivel, grado: alumno.grado }, config)
+    if (!inicio || !nivelAplicaEstancia(alumno.nivel, config)) throw new Error(`${alumno.nombre}: sin horario de estancia configurado.`)
+    const [h, m] = inicio.split(':').map(Number)
+    const entrada = aFechaLocal(iso)
+    entrada.setHours(h, m, 0, 0)
+    const { costo, desglose } = calcularCostoEstancia(minutos, config)
+    nuevos.push({
+      alumnoId: alumno.id,
+      alumnoNombre: alumno.nombre,
+      alumnoGrupo: alumno.grupo || '',
+      alumnoNivel: alumno.nivel || '',
+      alumnoGrado: alumno.grado || '',
+      alumnoPlantel: alumno.plantel || '',
+      horaInicioConteo: inicio,
+      horaEntrada: Timestamp.fromDate(entrada),
+      horaSalida: Timestamp.fromDate(new Date(entrada.getTime() + minutos * 60000)),
+      minutos,
+      costo,
+      desgloseCosto: desglose,
+      cargado: false,
+      pagado: false,
+      pendiente: false,
+      retiroPendiente: false,
+      retiradoPor: 'Carga masiva',
+      firmaUrl: null,
+      registradoPor,
+      ...camposDocente(),
+      ...camposDocente('salida'),
+      ...camposDocente('retiro'),
+      capturadoEn: serverTimestamp(),
+      retroactivo: true,
+      cargaLoteId: loteId,
+    })
+  }
+
+  let creados = 0
+  for (let i = 0; i < nuevos.length; i += 400) {
+    const bloque = nuevos.slice(i, i + 400)
+    const lote = writeBatch(db)
+    bloque.forEach((datos) => lote.set(doc(collection(db, 'estancias')), datos))
+    try {
+      await lote.commit()
+    } catch (e) {
+      throw new Error(`Se guardaron ${creados} de ${nuevos.length}. ${e.message || 'Error al guardar.'} Vuelve a guardar: solo se crearán los que faltan.`)
+    }
+    creados += bloque.length
+  }
+  return { creados, omitidos }
 }

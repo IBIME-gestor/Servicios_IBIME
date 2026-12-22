@@ -439,7 +439,7 @@ export default function Estancia() {
           <button className="btn btn-outline" onClick={() => setMostrarCargaMasiva(v => !v)}>
             📦 {mostrarCargaMasiva ? 'Ocultar carga masiva' : 'Carga masiva'}
           </button>
-          {mostrarCargaMasiva && <div style={{ marginTop: '0.8rem' }}><CargaMasivaServicios tipo="estancia" /></div>}
+          {mostrarCargaMasiva && <div style={{ marginTop: '0.8rem' }}><CargaMasivaServicios tipo="estancia" onGuardado={() => { cargarRegistros(); cargarPasado() }} /></div>}
         </div>
       )}
 
