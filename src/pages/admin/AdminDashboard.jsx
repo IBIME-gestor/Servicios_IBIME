@@ -6,7 +6,6 @@ import ImportarAlumnosTab from './ImportarAlumnosTab'
 import ConfigEstanciaTab from './ConfigEstanciaTab'
 import ConfigComedorTab from './ConfigComedorTab'
 import DashboardPagos from './DashboardPagos'
-import CargaRetroactivaTab from './CargaRetroactivaTab'
 import NotificacionesTab from './NotificacionesTab'
 import PlanesComedorTab from './PlanesComedorTab'
 import ConfigCalendarioTab from './ConfigCalendarioTab'
@@ -120,24 +119,10 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns:
-                  'repeat(auto-fit,minmax(320px,1fr))',
-                gap: '1rem',
-              }}
-            >
-              <CargaMasivaServicios tipo="comedor" />
-
-              <CargaMasivaServicios tipo="estancia" />
-            </div>
+            <CargaMasivaServicios />
           </div>
         )}
 
-        {tab === 'retroactiva' && (
-          <CargaRetroactivaTab />
-        )}
 
         {tab === 'notificaciones' && (
           <NotificacionesTab />

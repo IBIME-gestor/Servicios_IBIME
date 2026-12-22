@@ -6,10 +6,14 @@ import {
   serverTimestamp,
   Timestamp,
   where,
+  deleteDoc,
+  doc,
 } from 'firebase/firestore'
 import { db } from '../firebase'
 import { registrarConsumo } from './consumos'
 import { iniciarEstancia, finalizarEstancia } from './estancia'
+import { obtenerConfigEstancia, horaInicioConfigurada } from './pricing'
+import { aFechaLocal } from './formato'
 
 function limitesDelDia(fecha) {
   const inicio = new Date(fecha)
@@ -114,4 +118,123 @@ export async function registrarEstanciaRetroactiva({
   })
 
   return { creado: true }
+}
+
+/* ------------------------------------------------------------------ */
+/* Carga por lotes: varios alumnos x varios días                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Un "lote" es: { servicio: 'estancia' | 'comedor', alumnos, fechas: ['AAAA-MM-DD'],
+ *                 minutos (estancia), tipo y hora 'HH:MM' (comedor) }.
+ * revisarLotes NO escribe nada: dice qué se crearía y qué se omite por ya existir.
+ */
+export async function revisarLotes(lotes) {
+  const claves = new Set()
+  lotes.forEach((l) => l.fechas.forEach((iso) => claves.add(`${l.servicio}|${iso}`)))
+  const existentes = new Map()
+  await Promise.all(Array.from(claves).map(async (clave) => {
+    const [servicio, iso] = clave.split('|')
+    const fecha = aFechaLocal(iso)
+    if (servicio === 'estancia') {
+      existentes.set(clave, new Set((await estanciasDelDia(fecha)).map((x) => x.alumnoId)))
+    } else {
+      existentes.set(clave, new Set((await consumosDelDia(fecha)).map((x) => `${x.tipo}|${x.alumnoId}`)))
+    }
+  }))
+
+  const vistos = new Set()
+  const resultado = lotes.map((lote) => {
+    const crear = []
+    let omitidos = 0
+    for (const iso of lote.fechas) {
+      const previos = existentes.get(`${lote.servicio}|${iso}`)
+      for (const alumno of lote.alumnos) {
+        const llave = lote.servicio === 'estancia' ? alumno.id : `${lote.tipo}|${alumno.id}`
+        const unica = `${lote.servicio}|${llave}|${iso}`
+        if (previos.has(llave) || vistos.has(unica)) { omitidos += 1; continue }
+        vistos.add(unica)
+        crear.push({ alumno, iso })
+      }
+    }
+    return { lote, crear, omitidos }
+  })
+  return {
+    lotes: resultado,
+    totalCrear: resultado.reduce((n, r) => n + r.crear.length, 0),
+    totalOmitir: resultado.reduce((n, r) => n + r.omitidos, 0),
+  }
+}
+
+export function nuevoIdLote() {
+  return `lote_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+}
+
+/**
+ * Crea lo que dejó revisarLotes. Nunca modifica registros existentes.
+ * Cada registro lleva cargaLoteId para poder localizarlo o deshacerlo.
+ */
+export async function ejecutarPlanLotes(plan, { registradoPor, loteId, onProgreso, concurrencia = 4 }) {
+  const config = await obtenerConfigEstancia()
+  const tareas = plan.lotes.flatMap(({ lote, crear }) => crear.map((c) => ({ lote, ...c })))
+  const extra = { cargaLoteId: loteId }
+  let creados = 0
+  let hechos = 0
+  const errores = []
+  let i = 0
+
+  async function crearUno({ lote, alumno, iso }) {
+    const fecha = aFechaLocal(iso)
+    if (lote.servicio === 'comedor') {
+      const [h, m] = lote.hora.split(':').map(Number)
+      fecha.setHours(h, m, 0, 0)
+      const r = await registrarConsumo({ alumno, tipo: lote.tipo, registradoPor, fechaServicio: fecha, retroactivo: true, extra })
+      return r.creado
+    }
+    const inicio = horaInicioConfigurada({ plantel: alumno.plantel, nivel: alumno.nivel, grado: alumno.grado }, config)
+    if (!inicio) throw new Error(`Sin horario de inicio para ${alumno.nombre}`)
+    const [h, m] = inicio.split(':').map(Number)
+    const entrada = new Date(fecha); entrada.setHours(h, m, 0, 0)
+    const salida = new Date(entrada.getTime() + lote.minutos * 60000)
+    const estanciaId = await iniciarEstancia({ alumno, registradoPor, horaEntrada: entrada, retroactivo: true, extra })
+    try {
+      await finalizarEstancia({ estanciaId, retiradoPor: 'Carga masiva', horaSalida: salida, retroactivo: true })
+    } catch (e) {
+      // Evita dejar una estancia abierta de un día pasado.
+      await deleteDoc(doc(db, 'estancias', estanciaId)).catch(() => {})
+      throw e
+    }
+    return true
+  }
+
+  async function trabajador() {
+    while (i < tareas.length) {
+      const t = tareas[i++]
+      try {
+        if (await crearUno(t)) creados += 1
+      } catch (e) {
+        errores.push(`${t.alumno.nombre} (${t.iso}): ${e.message || 'error'}`)
+      }
+      hechos += 1
+      onProgreso?.(hechos, tareas.length)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrencia, tareas.length) }, trabajador))
+  return { creados, errores, total: tareas.length }
+}
+
+/** Elimina lo creado por un lote, salvo lo que Caja ya marcó como cargado o pagado. */
+export async function deshacerLote(loteId) {
+  let eliminados = 0
+  let conservados = 0
+  for (const nombre of ['estancias', 'consumos']) {
+    const snap = await getDocs(query(collection(db, nombre), where('cargaLoteId', '==', loteId)))
+    for (const d of snap.docs) {
+      const x = d.data()
+      if (x.cargado || x.pagado || x.pendiente) { conservados += 1; continue }
+      await deleteDoc(d.ref)
+      eliminados += 1
+    }
+  }
+  return { eliminados, conservados }
 }

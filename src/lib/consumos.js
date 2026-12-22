@@ -54,7 +54,7 @@ export async function prepararConsumo({ alumnoId, tipo, fechaServicio = null }) 
   return { cantidad: delDia.length, numero }
 }
 
-export async function registrarConsumo({ alumno, tipo, registradoPor, fechaServicio = null, retroactivo = false, numero = 1 }) {
+export async function registrarConsumo({ alumno, tipo, registradoPor, fechaServicio = null, retroactivo = false, numero = 1, extra = {} }) {
   // La clave del documento hace que la operación sea idempotente:
   // un alumno solo puede tener un desayuno y una comida por día, incluso
   // si se hacen dos clics casi simultáneos o dos terminales intentan capturarlo.
@@ -82,6 +82,7 @@ export async function registrarConsumo({ alumno, tipo, registradoPor, fechaServi
       registradoPor,
       ...camposDocente(),
       retroactivo: Boolean(retroactivo),
+      ...extra,
     })
     return true
   })

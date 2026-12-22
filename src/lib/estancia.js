@@ -63,7 +63,7 @@ export function validarTarjeta(t) {
 }
 
 /** Registra la llegada de un alumno a estancia (abre el registro). */
-export async function iniciarEstancia({ alumno, registradoPor, horaEntrada = null, retroactivo = false }) {
+export async function iniciarEstancia({ alumno, registradoPor, horaEntrada = null, retroactivo = false, extra = {} }) {
   // Según el plantel y nivel del alumno se define desde qué hora corre su estancia.
   const config = await obtenerConfigEstancia()
   if (!nivelAplicaEstancia(alumno.nivel, config)) {
@@ -95,6 +95,7 @@ export async function iniciarEstancia({ alumno, registradoPor, horaEntrada = nul
     ...camposDocente(),
     capturadoEn: serverTimestamp(),
     retroactivo: Boolean(retroactivo),
+    ...extra,
   })
   return ref.id
 }
