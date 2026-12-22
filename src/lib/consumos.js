@@ -29,7 +29,7 @@ const claveDia = (fecha) =>
   `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`
 
 /** ID del consumo: el 1.º del día conserva el ID de siempre; del 2.º en adelante lleva sufijo _2, _3… */
-const idConsumo = (alumnoId, tipo, fecha, numero = 1) => {
+export const idConsumo = (alumnoId, tipo, fecha, numero = 1) => {
   const base = `${alumnoId}_${tipo}_${claveDia(fecha)}`
   return numero > 1 ? `${base}_${numero}` : base
 }

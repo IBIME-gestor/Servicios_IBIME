@@ -6,6 +6,7 @@ import { PERMISO_ADMIN } from '../../lib/permisos'
 import { filtrarAlumnos, listarAlumnosActivos, normalizar, plantelesDe } from '../../lib/alumnos'
 import { eliminarRegistro } from '../../lib/eliminaciones'
 import { registrarLog } from '../../lib/log'
+import { moverRegistros } from '../../lib/moverRegistros'
 import BotonEliminar from '../../components/BotonEliminar'
 import { dinero } from '../../lib/formato'
 
@@ -53,7 +54,7 @@ export default function CorreccionRegistrosTab() {
   const hoy = fechaISO(new Date())
 
   // Paso 1: qué haré
-  const [accion, setAccion] = useState('consultar') // 'consultar' | 'eliminar'
+  const [accion, setAccion] = useState('consultar') // 'consultar' | 'mover' | 'eliminar'
   const [modulo, setModulo] = useState('comedor') // 'comedor' | 'estancia'
   const [servicio, setServicio] = useState('')
   // Paso 2: qué días
@@ -76,8 +77,14 @@ export default function CorreccionRegistrosTab() {
   const [confirmandoLote, setConfirmandoLote] = useState(false)
   const [borrandoLote, setBorrandoLote] = useState(false)
 
+  const [nuevaFecha, setNuevaFecha] = useState('')
+  const [confirmandoMover, setConfirmandoMover] = useState(false)
+  const [moviendo, setMoviendo] = useState(false)
+
   const coleccion = modulo === 'comedor' ? 'consumos' : 'estancias'
   const eliminando = accion === 'eliminar'
+  const modoMover = accion === 'mover'
+  const seleccionando = eliminando || modoMover
 
   useEffect(() => {
     let vivo = true
@@ -102,10 +109,10 @@ export default function CorreccionRegistrosTab() {
     if (m === modulo) return
     setModulo(m); setServicio('')
     setRegistros([]); setConsultadoDe(null); setSeleccion(new Set()); setDiasOcultos(new Set())
-    setError(''); setAviso(''); setConfirmandoLote(false)
+    setError(''); setAviso(''); setConfirmandoLote(false); setConfirmandoMover(false)
   }
   function cambiarAccion(a) {
-    setAccion(a); setSeleccion(new Set()); setConfirmandoLote(false)
+    setAccion(a); setSeleccion(new Set()); setConfirmandoLote(false); setConfirmandoMover(false)
   }
 
   async function consultar() {
@@ -222,6 +229,33 @@ export default function CorreccionRegistrosTab() {
     : r.cargado ? <span className="badge badge-warn">Cargado</span>
     : <span className="badge badge-muted">Sin cargar</span>)
 
+  const fechaNuevaValida = fechaValida(nuevaFecha) && nuevaFecha <= hoy
+  // Los que ya están en la fecha elegida no necesitan moverse.
+  const porMover = seleccionadas.filter((r) => r._dia !== nuevaFecha)
+
+  async function moverLote() {
+    if (moviendo || !fechaNuevaValida || !porMover.length || desactualizada) return
+    setMoviendo(true); setError(''); setAviso('')
+    try {
+      const { movidos, omitidos } = await moverRegistros({ coleccion, registros: porMover, iso: nuevaFecha, user })
+      if (movidos.length) {
+        registrarLog({
+          user, accion: 'admin.correccion_mover_lote', modulo: 'admin', entidad: coleccion,
+          detalle: { modulo, nuevaFecha, movidos: movidos.map((r) => ({ id: r.id, alumno: r.alumnoNombre, antes: r._dia })), omitidos: omitidos.length },
+        })
+      }
+      await consultar()
+      setAviso(`Movidos al ${fmtDia(nuevaFecha)}: ${movidos.length}.`)
+      if (omitidos.length) setError(`No se movieron ${omitidos.length}: ${omitidos.slice(0, 5).join(' · ')}`)
+    } catch (err) {
+      console.error(err)
+      setError(err?.message || 'No fue posible mover los registros.')
+    } finally {
+      setConfirmandoMover(false)
+      setMoviendo(false)
+    }
+  }
+
   if (!esAdmin) return <div className="card form-error">⚠️ Este módulo es exclusivo del administrador.</div>
 
   return (
@@ -239,6 +273,9 @@ export default function CorreccionRegistrosTab() {
         <div className="corr-opciones">
           <button type="button" className={`corr-opcion${accion === 'consultar' ? ' activa' : ''}`} onClick={() => cambiarAccion('consultar')}>
             <strong>🔎 Consultar</strong><span>Solo ver los registros</span>
+          </button>
+          <button type="button" className={`corr-opcion${modoMover ? ' activa' : ''}`} onClick={() => cambiarAccion('mover')}>
+            <strong>📅 Mover de fecha</strong><span>Pasar registros a otro día</span>
           </button>
           <button type="button" className={`corr-opcion peligro${accion === 'eliminar' ? ' activa' : ''}`} onClick={() => cambiarAccion('eliminar')}>
             <strong>🗑 Eliminar</strong><span>Borrar registros (queda auditoría)</span>
@@ -367,8 +404,24 @@ export default function CorreccionRegistrosTab() {
           <div className="consulta-barra">
             <span className="conteo">
               <strong>{filas.length}</strong> {filas.length === 1 ? 'registro' : 'registros'}
-              {eliminando && seleccionadas.length > 0 ? ` · ${seleccionadas.length} seleccionado${seleccionadas.length === 1 ? '' : 's'}` : ''}
+              {seleccionando && seleccionadas.length > 0 ? ` · ${seleccionadas.length} seleccionado${seleccionadas.length === 1 ? '' : 's'}` : ''}
             </span>
+            {modoMover && (
+              <span style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem', alignItems: 'center' }}>
+                <label style={{ display: 'flex', gap: '.4rem', alignItems: 'center', fontSize: '.85rem' }}>Nueva fecha
+                  <input className="input" type="date" max={hoy} value={nuevaFecha} style={{ width: 'auto' }} onChange={(e) => { setNuevaFecha(e.target.value); setConfirmandoMover(false) }} />
+                </label>
+                {confirmandoMover ? (
+                  <>
+                    <strong style={{ fontSize: '.8rem' }}>¿Mover {porMover.length} al {fmtDia(nuevaFecha)}?{[0, 6].includes(aLocal(nuevaFecha).getDay()) ? ' Es fin de semana.' : ''}{porMover.some((r) => r.cargado || r.pagado) ? ' Incluye registros ya cargados o pagados.' : ''}</strong>
+                    <button type="button" className="btn btn-small btn-primary" disabled={moviendo || desactualizada} onClick={moverLote}>{moviendo ? 'Moviendo…' : 'Sí, mover'}</button>
+                    <button type="button" className="btn btn-small btn-outline" disabled={moviendo} onClick={() => setConfirmandoMover(false)}>No</button>
+                  </>
+                ) : (
+                  <button type="button" className="btn btn-small btn-primary" disabled={!fechaNuevaValida || !porMover.length || desactualizada} onClick={() => setConfirmandoMover(true)}>📅 Mover seleccionados ({porMover.length})</button>
+                )}
+              </span>
+            )}
             {eliminando && seleccionadas.length > 0 && (confirmandoLote ? (
               <span className="confirmar-eliminar">
                 <strong>¿Eliminar {seleccionadas.length} {seleccionadas.length === 1 ? 'registro' : 'registros'} de {alumnosEnSel} {alumnosEnSel === 1 ? 'alumno' : 'alumnos'} en {diasEnSel} {diasEnSel === 1 ? 'día' : 'días'}?{pagadasSel ? ` ${pagadasSel} ya están PAGADOS.` : ''}</strong>
@@ -385,7 +438,7 @@ export default function CorreccionRegistrosTab() {
               <table className="consulta-table">
                 <thead>
                   <tr>
-                    {eliminando && <th className="col-check"><input type="checkbox" checked={todasMarcadas} onChange={alternarTodas} title="Seleccionar todos los que se ven" /></th>}
+                    {seleccionando && <th className="col-check"><input type="checkbox" checked={todasMarcadas} onChange={alternarTodas} title="Seleccionar todos los que se ven" /></th>}
                     <th className="col-fecha">Fecha</th>
                     <th>Alumno</th>
                     <th>{modulo === 'comedor' ? 'Servicio' : 'Estancia'}</th>
@@ -396,8 +449,8 @@ export default function CorreccionRegistrosTab() {
                 </thead>
                 <tbody>
                   {filas.map((r) => (
-                    <tr key={r.id} className={eliminando && seleccion.has(r.id) ? 'marcada' : ''}>
-                      {eliminando && <td className="col-check"><input type="checkbox" checked={seleccion.has(r.id)} onChange={() => alternar(r.id)} /></td>}
+                    <tr key={r.id} className={seleccionando && seleccion.has(r.id) ? 'marcada' : ''}>
+                      {seleccionando && <td className="col-check"><input type="checkbox" checked={seleccion.has(r.id)} onChange={() => alternar(r.id)} /></td>}
                       <td className="col-fecha">{fmt(r._fecha)}</td>
                       <td>
                         <strong>{r.alumnoNombre || '—'}</strong>
