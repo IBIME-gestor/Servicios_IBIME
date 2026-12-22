@@ -136,14 +136,20 @@ export default function CargaEstancia({ onGuardado }) {
   function cambiarHorario(id, valor) {
     setMarcados((prev) => new Map(prev).set(id, valor === minutos ? null : valor))
   }
+  // Al elegir un alumno ya buscado, el buscador queda limpio y listo para el siguiente.
+  function elegir(id) {
+    const marcando = !marcados.has(id)
+    alternar(id)
+    if (marcando && texto) { setTexto(''); buscador.current?.focus() }
+  }
   // Escribir nombre + Enter marca al alumno si es la única coincidencia.
   function alPresionar(e) {
     if (e.key !== 'Enter') return
     e.preventDefault()
     const opciones = visibles.filter(disponible)
     if (!t || opciones.length !== 1) return
-    if (!marcados.has(opciones[0].id)) alternar(opciones[0].id)
-    setTexto('')
+    if (marcados.has(opciones[0].id)) setTexto('')
+    else elegir(opciones[0].id)
   }
 
   const opcionesHorario = (inicio, actual) => (BLOQUES.includes(actual) ? BLOQUES : [...BLOQUES, actual].sort((a, b) => a - b))
@@ -251,7 +257,7 @@ export default function CargaEstancia({ onGuardado }) {
                       : `Ya registrado en ${previos.length} de ${diasElegidos.length} días`
                 return (
                   <label key={a.id} style={{ ...fila, cursor: disponible(a) ? 'pointer' : 'default', opacity: disponible(a) ? 1 : 0.55, background: marcados.has(a.id) && disponible(a) ? 'var(--amber-100)' : 'transparent' }}>
-                    <input type="checkbox" checked={marcados.has(a.id) && disponible(a)} disabled={!disponible(a)} onChange={() => alternar(a.id)} />
+                    <input type="checkbox" checked={marcados.has(a.id) && disponible(a)} disabled={!disponible(a)} onChange={() => elegir(a.id)} />
                     <span>{a.nombre} <small style={tenue}>· {gradoGrupo(a)}</small>{nota && <small style={{ display: 'block', ...tenue }}>{nota}</small>}</span>
                   </label>
                 )
